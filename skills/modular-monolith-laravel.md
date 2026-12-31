@@ -1,6 +1,6 @@
 # Modular Monolith Blueprint — Laravel + Inertia.js + Tailwind CSS v4
 
-> **Tujuan Dokumen Ini:** Menjadi *context & architecture guide* bagi AI Agent (dan tim developer) untuk merancang dan membangun aplikasi **Modular Monolith** modern berbasis **Laravel 13 + Inertia.js (React/Vue) + Tailwi nd CSS v4** yang siap dikerjakan paralel oleh beberapa developer.
+> **Tujuan Dokumen Ini:** Menjadi *context & architecture guide* bagi AI Agent (dan tim developer) untuk merancang dan membangun aplikasi **Modular Monolith** modern berbasis **Laravel 13 + Inertia.js (React/Vue) + Tailwind CSS v4** yang siap dikerjakan paralel oleh beberapa developer.
 
 ---
 
