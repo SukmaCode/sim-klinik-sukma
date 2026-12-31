@@ -1,6 +1,6 @@
 # Modular Monolith Blueprint — Laravel + Inertia.js + Tailwind CSS v4
 
-> **Tujuan Dokumen Ini:** Menjadi *context & architecture guide* bagi AI Agent (dan tim developer) untuk merancang dan membangun aplikasi **Modular Monolith** modern berbasis **Laravel 13 + Inertia.js (React/Vue) + Tailwind CSS v4** yang siap dikerjakan paralel oleh beberapa developer.
+> **Tujuan Dokumen Ini:** Menjadi *context & architecture guide* bagi AI Agent (dan tim developer) untuk merancang dan membangun aplikasi **Modular Monolith** modern berbasis **Laravel 13 + Inertia.js (React/Vue) + Tailwi nd CSS v4** yang siap dikerjakan paralel oleh beberapa developer.
 
 ---
 
@@ -8,16 +8,16 @@
 
 Sebelum mulai menulis kode atau men-scaffold proyek baru, AI Agent **WAJIB** melakukan sesi *discovery* singkat dengan menanyakan kebutuhan spesifik proyek kepada user menggunakan daftar pertanyaan berikut:
 
-### Daftar Pertanyaan Discovery (Tanyakan ke User di Awal)
-1. **Frontend Stack Inertia:** Mau pakai **React (TypeScript)** atau **Vue 3 (TypeScript)**? Apakah perlu UI kit seperti *shadcn/ui*, *PrimeVue*, atau *Tailwind murni*?
+### Daftar Pertanyaan Discovery (Tanyakan ke User di Awal) (Sudah dijawab di dalam kurung)
+1. **Frontend Stack Inertia:** Mau pakai **React (TypeScript)** atau **Vue 3 (TypeScript)**? Apakah perlu UI kit seperti *shadcn/ui*, *PrimeVue*, atau *Tailwind murni*? (SAYA MENGGUNAKAN REACT TYPESCRIPT)
 2. **Pendekatan Modularitas:**
    - **Opsi A — `internachi/modular`** *(Direkomendasikan untuk tim multi-dev)*: tiap modul di `app-modules/<ModuleName>/` sebagai Composer local package lengkap dengan `ServiceProvider`, `routes`, `migrations`, `tests`, dan generator `php artisan make:module`.
-   - **Opsi B — Custom Ringan (`app/Modules/` + `config/modules.php`)** *(Terinspirasi pola `app/Features/`)*: zero third-party dependency, auto-load route/migration/view lewat `AppServiceProvider`, plus custom Artisan command `php artisan make:module`.
-3. **Database & Skala:** Pakai **PostgreSQL**, **MySQL/MariaDB**, atau **Oracle**? Apakah 1 database bersama dengan prefix tabel per modul (misal `cat_products`, `ord_orders`, `inv_stocks`), atau schema terpisah?
-4. **Domain Modul Utama (MVP):** Modul apa saja yang dibangun di fase 1? *(Contoh E-Commerce: `Auth/User`, `Catalog`, `Cart`, `Checkout`, `Order`, `Payment`, `Inventory`, `Promotion`, `Notification`, `Admin/Backoffice`).*
-5. **Jumlah Developer & Pembagian Kepemilikan Modul:** Berapa developer di tim dan siapa memegang modul apa?
-6. **Integrasi Eksternal:** Payment gateway apa (Midtrans / Xendit / Stripe), ekspedisi (RajaOngkir / Biteship), dan channel notifikasi (Email / WhatsApp / Queue Redis)?
-7. **Auth & RBAC:** Apakah butuh multi-role (Customer, Seller/Tenant, Admin, Finance) dan sidebar dinamis berbasis permission?
+   - **Opsi B — Custom Ringan (`app/Modules/` + `config/modules.php`)** *(Terinspirasi pola `app/Features/`)*: zero third-party dependency, auto-load route/migration/view lewat `AppServiceProvider`, plus custom Artisan command `php artisan make:module`. (PILIH OPSI B)
+3. **Database & Skala:** Pakai **PostgreSQL**, **MySQL/MariaDB**, atau **Oracle**? Apakah 1 database bersama dengan prefix tabel per modul, atau schema terpisah? (Menggunakan MYSQL dan 1 database bersama dengan prefix tabel per modul)
+4. **Domain Modul Utama (MVP):** Modul apa saja yang dibangun di fase 1? *(SIM KLINIK: `Authentication & Access Control`, `Manajemen Klinik`, `Manajemen Pasien`, `Pendaftaran & Antrean`, `Rekam Medis`, `Farmasi`, `Kasir & Pembayaran`, `Dashboard & Laporan`, `Notifikasi & Audit Log`).*
+5. **Jumlah Developer & Pembagian Kepemilikan Modul:** Berapa developer di tim dan siapa memegang modul apa? (Jumlah dev 2, Developer 1 memegang modul `Authentication & Access Control`, `Manajemen Klinik`, `Manajemen Pasien`, `Pendaftaran & Antrean`. Developer 2 memegang modul `Rekam Medis`, `Farmasi`, `Kasir & Pembayaran`, `Dashboard & Laporan`, `Notifikasi & Audit Log`)
+6. **Integrasi Eksternal:** Payment gateway apa (Midtrans / Xendit / Stripe), dan channel notifikasi (Email / WhatsApp / Queue Redis)? (Payment gateway Midtrans, dan channel notifikasi menggunakan `Laravel Notifications`, `Laravel Database Notifications`, `Sonner`, `Laravel Reverb`, `Laravel Echo`, `Laravel Queue`)
+7. **Auth & RBAC:** Apakah butuh multi-role RBAC (`Owner`, `Administrasi`, `Dokter`, `Perawat`, `Farmasi`, `Lab`, `Kasir`, `Developer`) dan sidebar dinamis berbasis permission? (YA)
 
 ---
 
@@ -49,6 +49,7 @@ project-root/
 │   │   │   └── Requests/
 │   │   ├── Models/               # Internal modul (JANGAN di-import langsung modul lain)
 │   │   ├── Services/
+│   │   ├── Repositories/
 │   │   ├── Resources/
 │   │   │   └── js/
 │   │   │       ├── Pages/        # Inertia Pages (ProductIndex.tsx, ProductDetail.tsx)
