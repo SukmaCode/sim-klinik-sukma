@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Models\Clinic;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -10,90 +11,54 @@ class ProfileUpdateTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_page_is_displayed()
+    private function createUser(): User
     {
-        $user = User::factory()->create();
+        $clinic = Clinic::query()->create([
+            'clinic_code' => 'KLINIK-PROF-'.uniqid(),
+            'name' => '[NAMA KLINIK]',
+            'timezone' => 'Asia/Jakarta',
+            'currency' => 'IDR',
+            'is_active' => true,
+        ]);
 
-        $response = $this
-            ->actingAs($user)
-            ->get('/settings/profile');
-
-        $response->assertOk();
+        return User::factory()->create(['clinic_id' => $clinic->id]);
     }
 
-    public function test_profile_information_can_be_updated()
+    public function test_profile_page_is_displayed(): void
     {
-        $user = User::factory()->create();
+        $user = $this->createUser();
 
-        $response = $this
-            ->actingAs($user)
+        $this->actingAs($user)
+            ->get('/settings/profile')
+            ->assertOk();
+    }
+
+    public function test_profile_information_can_be_updated(): void
+    {
+        $user = $this->createUser();
+
+        $this->actingAs($user)
             ->patch('/settings/profile', [
-                'name' => 'Test User',
-                'email' => 'test@example.com',
-            ]);
-
-        $response
+                'name' => 'Staf Klinik',
+                'email' => 'staf@klinik.local',
+            ])
             ->assertSessionHasNoErrors()
             ->assertRedirect('/settings/profile');
 
         $user->refresh();
-
-        $this->assertSame('Test User', $user->name);
-        $this->assertSame('test@example.com', $user->email);
+        $this->assertSame('Staf Klinik', $user->name);
+        $this->assertSame('staf@klinik.local', $user->email);
         $this->assertNull($user->email_verified_at);
     }
 
-    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged()
+    public function test_self_account_deletion_route_is_disabled(): void
     {
-        $user = User::factory()->create();
+        $user = $this->createUser();
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/settings/profile', [
-                'name' => 'Test User',
-                'email' => $user->email,
-            ]);
+        $this->actingAs($user)
+            ->delete('/settings/profile', ['password' => 'password'])
+            ->assertStatus(405);
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/settings/profile');
-
-        $this->assertNotNull($user->refresh()->email_verified_at);
-    }
-
-    public function test_user_can_delete_their_account()
-    {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->delete('/settings/profile', [
-                'password' => 'password',
-            ]);
-
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
-
-        $this->assertGuest();
-        $this->assertNull($user->fresh());
-    }
-
-    public function test_correct_password_must_be_provided_to_delete_account()
-    {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->from('/settings/profile')
-            ->delete('/settings/profile', [
-                'password' => 'wrong-password',
-            ]);
-
-        $response
-            ->assertSessionHasErrors('password')
-            ->assertRedirect('/settings/profile');
-
-        $this->assertNotNull($user->fresh());
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
 }

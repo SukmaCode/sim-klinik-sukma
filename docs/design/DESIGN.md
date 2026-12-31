@@ -52,8 +52,8 @@ Dial: `ENERGY 1 / RHYTHM 2 / MOTION 1`
 
 ## 4. Tipografi
 
-* **Font Utama:** `IBM Plex Sans` (alternatif cadangan: `Plus Jakarta Sans`).
-* **Alasan Pemilihan:** Bukaan huruf lebar, tinggi huruf kecil (*x-height*) lega, dan keterbacaan tinggi di semua rentang usia.
+* **Font Utama:** `Plus Jakarta Sans` (self-hosted dari `public/assets/fonts/`: Regular `400`, SemiBold `500-600`, Bold `700`) agar tersedia penuh saat jaringan lokal klinik tanpa koneksi internet.
+* **Alasan Pemilihan:** Bukaan huruf lebar, tinggi huruf kecil (*x-height*) lega, dan keterbacaan tinggi di semua rentang usia, sekaligus menjaga konsistensi mode offline local-first tanpa CDN eksternal.
 * **Angka Tabular:** Wajib mengaktifkan `font-variant-numeric: tabular-nums` pada nomor antrean, nomor rekam medis, tanda vital, tanggal kedaluwarsa batch, kode MFA, dan nominal Rupiah agar angka sejajar dan tidak salah baca.
 * **Skala Aksesibel:**
   * Teks isi dan input formulir: minimal `16px` dengan `line-height: 1.5` (mencegah zoom otomatis pada browser mobile iOS).

@@ -1,128 +1,97 @@
-import InputError from '@/components/input-error';
-import AppLayout from '@/layouts/app-layout';
-import SettingsLayout from '@/layouts/settings/layout';
-import { type BreadcrumbItem } from '@/types';
-import { Transition } from '@headlessui/react';
-import { Head, useForm } from '@inertiajs/react';
-import { FormEventHandler, useRef } from 'react';
-
-import HeadingSmall from '@/components/heading-small';
+import { AlertBanner } from '@/components/clinic/AlertBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Password settings',
-        href: '/settings/password',
-    },
-];
+import ClinicShell from '@/layouts/clinic-shell';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { FormEventHandler } from 'react';
 
 export default function Password() {
-    const passwordInput = useRef<HTMLInputElement>(null);
-    const currentPasswordInput = useRef<HTMLInputElement>(null);
-
     const { data, setData, errors, put, reset, processing, recentlySuccessful } = useForm({
         current_password: '',
         password: '',
         password_confirmation: '',
     });
 
-    const updatePassword: FormEventHandler = (e) => {
-        e.preventDefault();
-
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
         put(route('password.update'), {
             preserveScroll: true,
             onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
+            onError: (formErrors) => {
+                if (formErrors.password) {
                     reset('password', 'password_confirmation');
-                    passwordInput.current?.focus();
                 }
-
-                if (errors.current_password) {
+                if (formErrors.current_password) {
                     reset('current_password');
-                    currentPasswordInput.current?.focus();
                 }
             },
         });
     };
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Profile settings" />
+        <ClinicShell title="Ubah Kata Sandi" subtitle="Gunakan kata sandi kuat untuk melindungi akses data klinik.">
+            <Head title="Ubah Kata Sandi" />
 
-            <SettingsLayout>
-                <div className="space-y-6">
-                    <HeadingSmall title="Update password" description="Ensure your account is using a long, random password to stay secure" />
-
-                    <form onSubmit={updatePassword} className="space-y-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="current_password">Current password</Label>
-
-                            <Input
-                                id="current_password"
-                                ref={currentPasswordInput}
-                                value={data.current_password}
-                                onChange={(e) => setData('current_password', e.target.value)}
-                                type="password"
-                                className="mt-1 block w-full"
-                                autoComplete="current-password"
-                                placeholder="Current password"
-                            />
-
-                            <InputError message={errors.current_password} />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">New password</Label>
-
-                            <Input
-                                id="password"
-                                ref={passwordInput}
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                type="password"
-                                className="mt-1 block w-full"
-                                autoComplete="new-password"
-                                placeholder="New password"
-                            />
-
-                            <InputError message={errors.password} />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="password_confirmation">Confirm password</Label>
-
-                            <Input
-                                id="password_confirmation"
-                                value={data.password_confirmation}
-                                onChange={(e) => setData('password_confirmation', e.target.value)}
-                                type="password"
-                                className="mt-1 block w-full"
-                                autoComplete="new-password"
-                                placeholder="Confirm password"
-                            />
-
-                            <InputError message={errors.password_confirmation} />
-                        </div>
-
-                        <div className="flex items-center gap-4">
-                            <Button disabled={processing}>Save password</Button>
-
-                            <Transition
-                                show={recentlySuccessful}
-                                enter="transition ease-in-out"
-                                enterFrom="opacity-0"
-                                leave="transition ease-in-out"
-                                leaveTo="opacity-0"
-                            >
-                                <p className="text-sm text-neutral-600">Saved</p>
-                            </Transition>
-                        </div>
-                    </form>
+            <div className="max-w-2xl space-y-6">
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" asChild>
+                        <Link href={route('profile.edit')}>Profil</Link>
+                    </Button>
+                    <Button variant="secondary" asChild>
+                        <Link href={route('password.edit')}>Ubah Kata Sandi</Link>
+                    </Button>
                 </div>
-            </SettingsLayout>
-        </AppLayout>
+
+                {recentlySuccessful && <AlertBanner tone="success">Kata sandi berhasil diperbarui.</AlertBanner>}
+
+                <form onSubmit={submit} className="space-y-5 rounded-[12px] border border-[#D5DFDC] bg-white p-6">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="current_password">Kata Sandi Saat Ini</Label>
+                        <Input
+                            id="current_password"
+                            type="password"
+                            value={data.current_password}
+                            onChange={(event) => setData('current_password', event.target.value)}
+                            autoComplete="current-password"
+                            placeholder="Masukkan kata sandi saat ini"
+                        />
+                        {errors.current_password && <p className="text-[14px] font-medium text-[#912018]">{errors.current_password}</p>}
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="password">Kata Sandi Baru</Label>
+                        <Input
+                            id="password"
+                            type="password"
+                            value={data.password}
+                            onChange={(event) => setData('password', event.target.value)}
+                            autoComplete="new-password"
+                            placeholder="Minimal 8 karakter"
+                        />
+                        {errors.password && <p className="text-[14px] font-medium text-[#912018]">{errors.password}</p>}
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="password_confirmation">Konfirmasi Kata Sandi Baru</Label>
+                        <Input
+                            id="password_confirmation"
+                            type="password"
+                            value={data.password_confirmation}
+                            onChange={(event) => setData('password_confirmation', event.target.value)}
+                            autoComplete="new-password"
+                            placeholder="Ulangi kata sandi baru"
+                        />
+                        {errors.password_confirmation && (
+                            <p className="text-[14px] font-medium text-[#912018]">{errors.password_confirmation}</p>
+                        )}
+                    </div>
+
+                    <Button type="submit" size="lg" disabled={processing}>
+                        Simpan Kata Sandi
+                    </Button>
+                </form>
+            </div>
+        </ClinicShell>
     );
 }

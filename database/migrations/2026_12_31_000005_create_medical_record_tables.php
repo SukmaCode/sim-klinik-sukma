@@ -58,7 +58,7 @@ return new class extends Migration
             $table->uuid('reviewed_by')->charset('ascii')->collation('ascii_bin')->nullable();
             $table->dateTime('amended_at', 6)->useCurrent();
 
-            $table->unique(['medical_record_id', 'version_number']);
+            $table->unique(['medical_record_id', 'version_number'], 'mr_amendments_record_version_unique');
             $table->foreign('medical_record_id', 'fk_medical_record_amendments_medical_record_id')->references('id')->on('medical_records');
             $table->foreign('amended_by', 'fk_medical_record_amendments_amended_by')->references('id')->on('users');
             $table->foreign('reviewed_by', 'fk_medical_record_amendments_reviewed_by')->references('id')->on('users');

@@ -114,5 +114,10 @@
         },
         "jsx": "react-jsx"
     },
-    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx"]
+    "include": [
+        "resources/js/**/*.ts",
+        "resources/js/**/*.tsx",
+        "app/Modules/*/Resources/js/**/*.ts",
+        "app/Modules/*/Resources/js/**/*.tsx"
+    ]
 }

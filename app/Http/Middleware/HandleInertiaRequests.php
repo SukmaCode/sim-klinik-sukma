@@ -2,49 +2,67 @@
 
 namespace App\Http\Middleware;
 
-use Illuminate\Foundation\Inspiring;
+use App\Support\ClinicContext;
+use App\Support\MenuRegistry;
+use App\Support\SystemHealthSnapshot;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
-        [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
+        $user = $request->user();
+        $clinic = app(ClinicContext::class)->currentClinic($request);
+        $menus = app(MenuRegistry::class)->forUser($user);
+        $systemStatus = app(SystemHealthSnapshot::class)->current();
+        $role = $user?->primaryRole();
 
-        return array_merge(parent::share($request), [
+        return [
             ...parent::share($request),
-            'name' => config('app.name'),
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
-            'auth' => [
-                'user' => $request->user(),
+            'name' => config('app.name', 'SIM Klinik'),
+            'clinic' => $clinic ? [
+                'id' => $clinic->id,
+                'clinic_code' => $clinic->clinic_code,
+                'name' => $clinic->name,
+                'timezone' => $clinic->timezone,
+            ] : [
+                'id' => null,
+                'clinic_code' => 'KLINIK',
+                'name' => '[NAMA KLINIK]',
+                'timezone' => 'Asia/Jakarta',
             ],
-        ]);
+            'auth' => [
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'clinic_id' => $user->clinic_id,
+                    'name' => $user->name,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'phone' => $user->phone,
+                    'status' => $user->status,
+                    'mfa_enabled' => $user->mfa_enabled,
+                    'role' => $role ? [
+                        'id' => $role->id,
+                        'slug' => $role->slug,
+                        'name' => $role->name,
+                    ] : null,
+                ] : null,
+                'permissions' => $user ? $user->permissionNames() : [],
+                'menus' => $menus,
+            ],
+            'systemStatus' => $systemStatus,
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
+        ];
     }
 }

@@ -60,7 +60,7 @@ return new class extends Migration
             $table->dateTime('verified_at', 6)->nullable();
             $table->dateTime('created_at', 6)->useCurrent();
 
-            $table->unique(['clinic_id', 'identifier_type', 'identifier_hash']);
+            $table->unique(['clinic_id', 'identifier_type', 'identifier_hash'], 'patient_identifiers_clinic_type_hash_unique');
             $table->foreign(['clinic_id', 'patient_id'], 'fk_patient_identifiers_clinic_patient')
                 ->references(['clinic_id', 'id'])->on('patients');
             $table->foreign('clinic_id', 'fk_patient_identifiers_clinic_id')->references('id')->on('clinics');

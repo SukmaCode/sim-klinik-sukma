@@ -943,9 +943,17 @@ Daftar ini wajib dibahas sebelum PRD dianggap baseline final.
 | Versi | Tanggal | Perubahan |
 |---|---|---|
 | 0.1 | 31 Desember 2026 | Draft awal berdasarkan dua dokumen sumber dan rekomendasi analisis; keputusan yang belum pasti ditandai untuk konfirmasi. |
+| 0.2 | 31 Desember 2026 | Pembaruan keputusan baseline Tahap 0 dari project owner (Bagian 22): rawat jalan saja, 1 role per user, No. RM + NIK opsional sementara, RME signed immutable, potong stok saat dispensing, split/partial payment wajib di MVP (Tunai & Transfer), QRIS masuk Fase 3, outage lokal terima Tunai saja, target RPO/RTO awal, dan integrasi BPJS FKTP (PCare & Antrol). |
 
 ---
 
-## Catatan Review
+## Catatan Keputusan Project Owner (31 Desember 2026)
 
-Gunakan bagian **22. Keputusan yang Masih Harus Dikonfirmasi** sebagai agenda diskusi dengan pihak klinik. Setelah keputusan bisnis, teknis, dan regulasi dikonfirmasi, revisi dokumen ini menjadi baseline PRD yang disetujui. Perubahan ruang lingkup setelah baseline disetujui sebaiknya melalui proses change request agar prioritas, risiko, dan dampaknya dapat dinilai.
+1. **Pelayanan (Fase 1):** Rawat jalan saja; pembayaran dilakukan setelah pemeriksaan/obat; kunjungan dinyatakan `completed` setelah seluruh rangkaian medis dan administrasi/pembayaran tuntas; untuk saat ini **satu akun staf hanya boleh memiliki satu role aktif**.
+2. **Data & RME (Fase 1):** No. RM internal sebagai kunci utama operasional di database klinik, NIK sebagai unique identifier pendukung tervalidasi (boleh kosong sementara untuk kasus darurat/bayi lalu dilengkapi kemudian). Catatan RME yang sudah `signed` bersifat immutable dan tidak boleh diubah menjadi `voided` (koreksi hanya melalui amendemen).
+3. **Farmasi & Inventory (Fase 1-2):** Pengurangan stok obat hanya terjadi saat obat benar-benar diserahkan (`dispensing`), tanpa reservasi otomatis saat resep dibuat.
+4. **Pembayaran & Cloud (Fase 1 & 3):** QRIS dinamis melalui cloud (Midtrans) masuk **Fase 3**. MVP Fase 1 menggunakan Tunai dan Transfer Bank dengan dukungan pembayaran sebagian/split payment wajib. Apabila server lokal mati, penerimaan darurat dibatasi hanya Tunai.
+5. **Infrastruktur & Integrasi (Fase 2-3):** Target RPO `<= 15 menit hingga 1 jam`, RTO `<= 1 jam hingga 2 jam`, lokasi backup offsite masih menunggu keputusan. Status fasilitas kesehatan adalah **Klinik Pratama (FKTP)** sehingga integrasi BPJS menargetkan **API PCare & Antrean Online (Antrol) FKTP**.
+6. **Teknis Foundation:** Framework menggunakan **Laravel 13**, font antarmuka offline **Plus Jakarta Sans** (`public/assets/fonts/`), serta **Laravel Reverb + Echo** ditunda ke Fase 2.
+
+Gunakan bagian **22. Keputusan yang Masih Harus Dikonfirmasi** untuk melengkapi sisa poin yang belum ditentukan (seperti lokasi backup offsite dan detail kredensial PCare/Antrol/SATUSEHAT).

@@ -65,7 +65,16 @@ Jangan gabungkan kedua schema dalam satu database. Database cloud tidak menyimpa
 
 ## Implementasi Laravel
 
-SQL ini adalah baseline review, bukan pengganti migration. Setelah desain disetujui, pindahkan DDL ke Laravel migrations dan simpan dalam version control. Uji migration pada database MySQL staging kosong, lalu buat seeder role/permission/payment methods dan automated tests untuk constraint serta alur bisnis.
+SQL ini adalah baseline review, bukan pengganti migration. Setelah desain disetujui, DDL telah dipindahkan ke Laravel migrations di `database/migrations/` (lokal) dan `database/migrations/cloud/` (cloud, koneksi `mysql_cloud`). Uji migration pada database MySQL staging kosong, lalu jalankan seeder idempoten (`InitialClinicSeeder`, `RbacSeeder`, `DatabaseSeeder`) dan automated tests untuk constraint serta alur bisnis.
+
+### Migrasi Penyempurnaan Foundation (`2026_12_31_000012_add_foundation_schema_refinements.php`)
+
+- `medicines.default_selling_price` (`DECIMAL(18,2) >= 0`) untuk sumber harga jual obat pada invoice dan `dispensing_items`.
+- `patients.merged_into_patient_id`, `merged_at`, `merged_by`, status `'merged'`, dan check consistency untuk proses merge pasien duplikat.
+- `dispensings.cancelled_by`, `cancelled_at`, `cancellation_reason` untuk jejak audit pembatalan penyerahan obat.
+- `users.mfa_enabled`, `mfa_secret_encrypted`, `mfa_recovery_codes_encrypted`, `mfa_confirmed_at`, dan check minimal satu identifier login (`email` atau `username`).
+- Indeks performa pada `prescriptions (clinic_id, status, prescribed_at)`, `patient_allergies (patient_id, is_active)`, dan `medicine_batches (clinic_id, medicine_id, status, expiry_date, received_date)`.
+- **Aturan single-role sementara:** Tabel `user_roles` tetap dipertahankan agar kompatibel untuk ekspansi di masa depan, tetapi `UserManagementService` menegakkan **tepat 1 peran aktif per pengguna** sesuai keputusan project owner.
 
 DDL MySQL melakukan implicit commit pada banyak operasi. Jalankan file pada database baru/kosong; jangan anggap seluruh file dapat di-rollback sebagai satu transaction jika terjadi kegagalan di tengah.
 

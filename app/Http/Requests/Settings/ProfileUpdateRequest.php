@@ -17,15 +17,17 @@ class ProfileUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:180'],
 
             'email' => [
-                'required',
+                'nullable',
                 'string',
                 'lowercase',
                 'email',
-                'max:255',
-                Rule::unique(User::class)->ignore($this->user()->id),
+                'max:180',
+                Rule::unique(User::class)
+                    ->where('clinic_id', $this->user()->clinic_id)
+                    ->ignore($this->user()->id),
             ],
         ];
     }
