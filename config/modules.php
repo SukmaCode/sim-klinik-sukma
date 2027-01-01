@@ -25,19 +25,19 @@ return [
             'provider' => App\Modules\Auth\Providers\AuthServiceProvider::class,
         ],
         'Clinic' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-1',
             'phase' => 1,
             'provider' => App\Modules\Clinic\Providers\ClinicServiceProvider::class,
         ],
         'Patient' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-1',
             'phase' => 1,
             'provider' => App\Modules\Patient\Providers\PatientServiceProvider::class,
         ],
         'Visit' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-1',
             'phase' => 1,
             'provider' => App\Modules\Visit\Providers\VisitServiceProvider::class,

@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             InitialClinicSeeder::class,
             RbacSeeder::class,
+            ClinicMasterSeeder::class,
         ]);
 
         if (! app()->environment(['local', 'testing'])) {

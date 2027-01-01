@@ -4,7 +4,22 @@ import { useInitials } from '@/hooks/use-initials';
 import { cn } from '@/lib/utils';
 import { type MenuItem, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Home, LogOut, Menu, Server, Settings, Users, X } from 'lucide-react';
+import {
+    Building2,
+    Calendar,
+    ClipboardList,
+    Home,
+    LogOut,
+    Menu,
+    Pill,
+    Receipt,
+    Server,
+    Settings,
+    Stethoscope,
+    UserRound,
+    Users,
+    X,
+} from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
 
 interface ClinicShellProps {
@@ -18,12 +33,47 @@ function renderMenuIcon(icon: string, className: string) {
     switch (icon) {
         case 'home':
             return <Home className={className} aria-hidden="true" />;
+        case 'building':
+            return <Building2 className={className} aria-hidden="true" />;
+        case 'user-round':
+            return <UserRound className={className} aria-hidden="true" />;
+        case 'clipboard-list':
+            return <ClipboardList className={className} aria-hidden="true" />;
+        case 'calendar':
+            return <Calendar className={className} aria-hidden="true" />;
+        case 'stethoscope':
+            return <Stethoscope className={className} aria-hidden="true" />;
+        case 'pill':
+            return <Pill className={className} aria-hidden="true" />;
+        case 'receipt':
+            return <Receipt className={className} aria-hidden="true" />;
         case 'users':
             return <Users className={className} aria-hidden="true" />;
         case 'settings':
             return <Settings className={className} aria-hidden="true" />;
         default:
             return <Server className={className} aria-hidden="true" />;
+    }
+}
+
+function shortMobileLabel(item: MenuItem): string {
+    switch (item.key) {
+        case 'auth.users':
+            return 'Pengguna';
+        case 'visits.index':
+            return 'Antrean';
+        case 'patients.index':
+            return 'Pasien';
+        case 'clinic.schedules':
+            return 'Jadwal';
+        case 'medical-records.index':
+            return 'RME';
+        case 'pharmacy.index':
+            return 'Farmasi';
+        case 'billing.index':
+            return 'Kasir';
+        default:
+            return item.label;
     }
 }
 
@@ -254,7 +304,7 @@ export default function ClinicShell({ title, subtitle, actions, children }: Clin
                                 )}
                             >
                                 {renderMenuIcon(item.icon, 'size-5 shrink-0 stroke-[2]')}
-                                <span className="truncate">{item.key === 'auth.users' ? 'Pengguna' : item.label}</span>
+                                <span className="truncate">{shortMobileLabel(item)}</span>
                             </Link>
                         );
                     })}
