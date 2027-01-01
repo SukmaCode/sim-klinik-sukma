@@ -51,5 +51,7 @@ class DatabaseSeeder extends Seeder
                 'assigned_at' => now(),
             ],
         ]);
+
+        $this->call(PharmacyMasterSeeder::class);
     }
 }

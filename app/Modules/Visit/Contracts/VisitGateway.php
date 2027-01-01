@@ -161,6 +161,34 @@ class VisitGateway
             ]);
         }
 
+        $hasPendingPrescription = DB::table('prescriptions')
+            ->where('clinic_id', $clinicId)
+            ->where('visit_id', $visit->id)
+            ->whereIn('status', ['created', 'queued', 'processing', 'partially_dispensed'])
+            ->exists();
+
+        if ($hasPendingPrescription) {
+            throw ValidationException::withMessages([
+                'status' => 'Kunjungan belum dapat diselesaikan karena masih ada resep obat yang belum selesai diserahkan oleh farmasi.',
+            ]);
+        }
+
+        $hasBillableService = DB::table('visit_services')
+            ->join('service_catalog', 'service_catalog.id', '=', 'visit_services.service_id')
+            ->where('visit_services.clinic_id', $clinicId)
+            ->where('visit_services.visit_id', $visit->id)
+            ->where('visit_services.status', '!=', 'cancelled')
+            ->where('service_catalog.is_billable', true)
+            ->exists();
+
+        $hasDispensedItem = DB::table('dispensing_items')
+            ->join('dispensings', 'dispensings.id', '=', 'dispensing_items.dispensing_id')
+            ->join('prescriptions', 'prescriptions.id', '=', 'dispensings.prescription_id')
+            ->where('dispensings.clinic_id', $clinicId)
+            ->where('prescriptions.visit_id', $visit->id)
+            ->where('dispensings.status', '!=', 'cancelled')
+            ->exists();
+
         $hasUnpaidInvoice = DB::table('invoices')
             ->where('clinic_id', $clinicId)
             ->where('visit_id', $visit->id)
@@ -171,6 +199,20 @@ class VisitGateway
             throw ValidationException::withMessages([
                 'status' => 'Kunjungan belum dapat diselesaikan karena masih terdapat tagihan yang belum lunas.',
             ]);
+        }
+
+        if ($hasBillableService || $hasDispensedItem) {
+            $hasPaidInvoice = DB::table('invoices')
+                ->where('clinic_id', $clinicId)
+                ->where('visit_id', $visit->id)
+                ->where('status', 'paid')
+                ->exists();
+
+            if (! $hasPaidInvoice) {
+                throw ValidationException::withMessages([
+                    'status' => 'Kunjungan memiliki layanan atau obat yang harus dibuatkan tagihan dan dilunasi terlebih dahulu.',
+                ]);
+            }
         }
 
         $oldStatus = $visit->status;

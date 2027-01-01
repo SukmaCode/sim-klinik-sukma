@@ -203,6 +203,8 @@ class VisitQueueController extends Controller
             'callLogs' => $callLogs,
             'canManage' => $request->user()->hasPermission('visits.manage'),
             'canCall' => $request->user()->hasPermission('queues.call'),
+            'canOpenRme' => $request->user()->hasPermission('medical_records.view'),
+            'canOpenBilling' => $request->user()->hasPermission('invoices.view'),
         ]);
     }
 

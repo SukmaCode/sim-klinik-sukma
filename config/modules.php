@@ -43,19 +43,19 @@ return [
             'provider' => App\Modules\Visit\Providers\VisitServiceProvider::class,
         ],
         'MedicalRecord' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-2',
             'phase' => 1,
             'provider' => App\Modules\MedicalRecord\Providers\MedicalRecordServiceProvider::class,
         ],
         'Pharmacy' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-2',
             'phase' => 1,
             'provider' => App\Modules\Pharmacy\Providers\PharmacyServiceProvider::class,
         ],
         'Billing' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-2',
             'phase' => 1,
             'provider' => App\Modules\Billing\Providers\BillingServiceProvider::class,

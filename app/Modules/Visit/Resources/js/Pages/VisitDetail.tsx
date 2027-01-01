@@ -54,6 +54,8 @@ interface VisitDetailProps {
         created_at: string | null;
     }>;
     canManage: boolean;
+    canOpenRme?: boolean;
+    canOpenBilling?: boolean;
 }
 
 function statusTone(status: string): StatusTone {
@@ -73,7 +75,16 @@ function formatRupiah(value: number): string {
     }).format(value);
 }
 
-export default function VisitDetail({ visit, patient, queueEntry, services, callLogs, canManage }: VisitDetailProps) {
+export default function VisitDetail({
+    visit,
+    patient,
+    queueEntry,
+    services,
+    callLogs,
+    canManage,
+    canOpenRme = false,
+    canOpenBilling = false,
+}: VisitDetailProps) {
     const cancelForm = useForm({ reason: '' });
 
     const submitCancel: FormEventHandler = (event) => {
@@ -88,9 +99,21 @@ export default function VisitDetail({ visit, patient, queueEntry, services, call
             title={`Kunjungan ${visit.visit_number}`}
             subtitle={patient ? `${patient.full_name} (${patient.patient_number})` : 'Detail kunjungan rawat jalan'}
             actions={
-                <Button asChild variant="outline">
-                    <Link href={route('visits.index')}>Kembali ke Antrean</Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    {canOpenRme && (
+                        <Button asChild>
+                            <Link href={route('rme.visits.show', visit.id)}>Buka RME</Link>
+                        </Button>
+                    )}
+                    {canOpenBilling && (
+                        <Button asChild variant="secondary">
+                            <Link href={route('billing.index')}>Buka Kasir &amp; Tagihan</Link>
+                        </Button>
+                    )}
+                    <Button asChild variant="outline">
+                        <Link href={route('visits.index')}>Kembali ke Antrean</Link>
+                    </Button>
+                </div>
             }
         >
             <Head title={`Kunjungan ${visit.visit_number}`} />
