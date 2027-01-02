@@ -173,6 +173,18 @@ class VisitGateway
             ]);
         }
 
+        $hasPendingLabOrder = DB::table('lab_orders')
+            ->where('clinic_id', $clinicId)
+            ->where('visit_id', $visit->id)
+            ->whereIn('status', ['ordered', 'sample_collected', 'processing', 'needs_recollection'])
+            ->exists();
+
+        if ($hasPendingLabOrder) {
+            throw ValidationException::withMessages([
+                'status' => 'Kunjungan belum dapat diselesaikan karena masih ada order pemeriksaan laboratorium yang belum divalidasi.',
+            ]);
+        }
+
         $hasBillableService = DB::table('visit_services')
             ->join('service_catalog', 'service_catalog.id', '=', 'visit_services.service_id')
             ->where('visit_services.clinic_id', $clinicId)
@@ -189,6 +201,14 @@ class VisitGateway
             ->where('dispensings.status', '!=', 'cancelled')
             ->exists();
 
+        $hasBillableLabItem = DB::table('lab_order_items')
+            ->join('lab_orders', 'lab_orders.id', '=', 'lab_order_items.lab_order_id')
+            ->where('lab_orders.clinic_id', $clinicId)
+            ->where('lab_orders.visit_id', $visit->id)
+            ->whereNotIn('lab_orders.status', ['cancelled', 'rejected'])
+            ->whereNotIn('lab_order_items.status', ['cancelled', 'rejected'])
+            ->exists();
+
         $hasUnpaidInvoice = DB::table('invoices')
             ->where('clinic_id', $clinicId)
             ->where('visit_id', $visit->id)
@@ -201,7 +221,7 @@ class VisitGateway
             ]);
         }
 
-        if ($hasBillableService || $hasDispensedItem) {
+        if ($hasBillableService || $hasDispensedItem || $hasBillableLabItem) {
             $hasPaidInvoice = DB::table('invoices')
                 ->where('clinic_id', $clinicId)
                 ->where('visit_id', $visit->id)
@@ -210,7 +230,7 @@ class VisitGateway
 
             if (! $hasPaidInvoice) {
                 throw ValidationException::withMessages([
-                    'status' => 'Kunjungan memiliki layanan atau obat yang harus dibuatkan tagihan dan dilunasi terlebih dahulu.',
+                    'status' => 'Kunjungan memiliki layanan, obat, atau pemeriksaan lab yang harus dibuatkan tagihan dan dilunasi terlebih dahulu.',
                 ]);
             }
         }

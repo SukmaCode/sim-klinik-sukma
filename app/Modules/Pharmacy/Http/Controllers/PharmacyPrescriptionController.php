@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Pharmacy\Contracts\PharmacyPrescriptionContract;
 use App\Modules\Pharmacy\Http\Requests\DispensePrescriptionRequest;
 use App\Modules\Pharmacy\Http\Requests\StorePrescriptionRequest;
+use App\Modules\Pharmacy\Models\Dispensing;
 use App\Modules\Pharmacy\Models\Prescription;
 use App\Modules\Pharmacy\Services\DispensingService;
 use App\Modules\Pharmacy\Services\InventoryService;
@@ -33,7 +34,13 @@ class PharmacyPrescriptionController extends Controller
             ->where('clinic_id', $clinicId)
             ->when($statusFilter === 'active', fn ($q) => $q->whereIn('status', ['created', 'queued', 'processing', 'partially_dispensed']))
             ->when($statusFilter === 'done', fn ($q) => $q->where('status', 'dispensed'))
-            ->with(['prescriber:id,name', 'items.medicine:id,name,medicine_code,default_selling_price', 'items.unit:id,unit_name'])
+            ->with([
+                'prescriber:id,name',
+                'items.medicine:id,name,medicine_code,default_selling_price',
+                'items.unit:id,unit_name',
+                'dispensings.dispenser:id,name',
+                'dispensings.items.medicine:id,name',
+            ])
             ->orderByDesc('prescribed_at')
             ->limit(100)
             ->get();
@@ -116,6 +123,18 @@ class PharmacyPrescriptionController extends Controller
                     'status' => $item->status,
                     'batches' => $this->inventoryService->fefoBatchesForMedicine($clinicId, $item->medicine_id),
                 ])->values()->all(),
+                'dispensings' => $selected->dispensings->map(fn (Dispensing $dsp): array => [
+                    'id' => $dsp->id,
+                    'dispensing_number' => $dsp->dispensing_number,
+                    'status' => $dsp->status,
+                    'dispenser_name' => $dsp->dispenser?->name ?? '-',
+                    'dispensed_at' => $dsp->dispensed_at?->toIso8601String(),
+                    'cancellation_reason' => $dsp->cancellation_reason,
+                    'items' => $dsp->items->map(fn ($di): array => [
+                        'medicine_name' => $di->medicine?->name ?? '-',
+                        'quantity_dispensed' => (float) $di->quantity_dispensed,
+                    ])->values()->all(),
+                ])->values()->all(),
             ];
         }
 
@@ -153,5 +172,17 @@ class PharmacyPrescriptionController extends Controller
 
         return redirect()->route('pharmacy.index', ['prescription_id' => $prescription->id])
             ->with('success', $message);
+    }
+
+    public function cancelDispensing(Request $request, Dispensing $dispensing): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $this->dispensingService->cancelDispensing($request->user(), $dispensing, (string) $validated['reason'], $request);
+
+        return redirect()->route('pharmacy.index', ['prescription_id' => $dispensing->prescription_id])
+            ->with('success', "Penyerahan {$dispensing->dispensing_number} dibatalkan dan stok dikembalikan ke batch asal.");
     }
 }

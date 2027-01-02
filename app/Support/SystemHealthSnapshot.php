@@ -19,15 +19,48 @@ class SystemHealthSnapshot
             $localOk = false;
         }
 
+        $cloudOk = false;
+        try {
+            DB::connection('mysql_cloud')->select('SELECT 1');
+            $cloudOk = true;
+        } catch (Throwable) {
+            $cloudOk = false;
+        }
+
+        if (! $cloudOk) {
+            $cloudSync = [
+                'status' => 'degraded',
+                'label' => 'Offline (Mode Lokal)',
+            ];
+        } else {
+            $pending = 0;
+            if ($localOk) {
+                try {
+                    $pending = DB::table('payment_intents')
+                        ->whereIn('sync_status', ['pending', 'failed', 'needs_review'])
+                        ->count();
+                } catch (Throwable) {
+                    $pending = 0;
+                }
+            }
+
+            $cloudSync = $pending > 0
+                ? [
+                    'status' => 'degraded',
+                    'label' => "Aktif ({$pending} menunggu sinkron)",
+                ]
+                : [
+                    'status' => 'active',
+                    'label' => 'Terhubung',
+                ];
+        }
+
         return [
             'localServer' => [
                 'status' => $localOk ? 'active' : 'degraded',
                 'label' => $localOk ? 'Aktif' : 'Gangguan DB',
             ],
-            'cloudSync' => [
-                'status' => 'disabled_mvp',
-                'label' => 'Belum Aktif (Fase 3)',
-            ],
+            'cloudSync' => $cloudSync,
         ];
     }
 }

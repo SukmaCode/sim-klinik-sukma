@@ -41,6 +41,9 @@ export default function Password() {
                     <Button variant="secondary" asChild>
                         <Link href={route('password.edit')}>Ubah Kata Sandi</Link>
                     </Button>
+                    <Button variant="outline" asChild>
+                        <Link href={route('mfa.edit')}>Keamanan MFA</Link>
+                    </Button>
                 </div>
 
                 {recentlySuccessful && <AlertBanner tone="success">Kata sandi berhasil diperbarui.</AlertBanner>}

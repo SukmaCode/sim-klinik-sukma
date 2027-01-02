@@ -29,10 +29,9 @@ class LoginController extends Controller
         $request->ensureIsNotRateLimited();
 
         try {
-            $this->authService->attemptLogin(
+            $user = $this->authService->authenticateCredentials(
                 identifier: $request->string('identifier')->toString(),
                 password: $request->string('password')->toString(),
-                remember: $request->boolean('remember'),
                 request: $request,
             );
         } catch (ValidationException $e) {
@@ -42,6 +41,23 @@ class LoginController extends Controller
 
         $request->clearRateLimiter();
         $request->session()->regenerate();
+
+        if ($user->mfa_enabled && ! empty($user->mfa_secret_encrypted)) {
+            $request->session()->put('mfa.pending', [
+                'user_id' => $user->id,
+                'remember' => $request->boolean('remember'),
+                'expires_at' => now()->addMinutes(5)->timestamp,
+            ]);
+
+            return redirect()->route('login.mfa.show');
+        }
+
+        $this->authService->completeLogin(
+            user: $user,
+            remember: $request->boolean('remember'),
+            request: $request,
+            authMethod: 'password',
+        );
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

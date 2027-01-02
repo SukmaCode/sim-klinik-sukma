@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import ClinicShell from '@/layouts/clinic-shell';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, RefreshCw, X } from 'lucide-react';
 import { FormEventHandler, useEffect, useState } from 'react';
 
 interface InvoiceItemRow {
@@ -45,6 +45,19 @@ interface PaymentRow {
     }>;
 }
 
+interface QrisIntentRow {
+    id: string;
+    order_id: string;
+    amount: number;
+    payment_status: string;
+    sync_status: string;
+    qr_payload: string | null;
+    provider_transaction_id: string | null;
+    expires_at: string | null;
+    paid_at: string | null;
+    last_synced_at: string | null;
+}
+
 interface InvoiceDetailProps {
     invoice: {
         id: string;
@@ -69,6 +82,7 @@ interface InvoiceDetailProps {
         status: string;
         has_signed_doctor_note: boolean;
         has_pending_prescription: boolean;
+        has_pending_lab?: boolean;
         unbilled_count: number;
     } | null;
     patient: {
@@ -82,6 +96,13 @@ interface InvoiceDetailProps {
         name: string;
         method_type: string;
     }>;
+    qrisConfig?: {
+        enabled: boolean;
+        method_id: string | null;
+        sandbox_mode: boolean;
+    };
+    qrisIntents?: QrisIntentRow[];
+    hasOpenShift?: boolean;
     permissions: {
         canPay: boolean;
         canVoid: boolean;
@@ -117,14 +138,35 @@ const INVOICE_LABELS: Record<string, string> = {
     overdue: 'Jatuh Tempo',
 };
 
-export default function InvoiceDetail({ invoice, visit, patient, paymentMethods, permissions }: InvoiceDetailProps) {
+function qrisStatusTone(status: string): StatusTone {
+    if (status === 'paid' || status === 'synced') return 'success';
+    if (status === 'failed' || status === 'expired' || status === 'cancelled' || status === 'needs_review') return 'danger';
+    return 'warning';
+}
+
+export default function InvoiceDetail({
+    invoice,
+    visit,
+    patient,
+    paymentMethods,
+    qrisConfig = { enabled: false, method_id: null, sandbox_mode: false },
+    qrisIntents = [],
+    hasOpenShift = false,
+    permissions,
+}: InvoiceDetailProps) {
     const [voidOpen, setVoidOpen] = useState(false);
     const [refundTarget, setRefundTarget] = useState<PaymentRow | null>(null);
+    const [syncingQris, setSyncingQris] = useState(false);
+    const [simulatingIntentId, setSimulatingIntentId] = useState<string | null>(null);
 
-    const paymentForm = useForm({
+    const paymentForm = useForm<{ payment_method_id: string; amount: string; notes: string; shift?: string }>({
         payment_method_id: paymentMethods[0]?.id ?? '',
         amount: String(invoice.balance_due),
         notes: '',
+    });
+
+    const qrisForm = useForm<{ amount: string; shift?: string; qris?: string }>({
+        amount: String(invoice.balance_due),
     });
 
     const voidForm = useForm({ reason: '' });
@@ -132,6 +174,7 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
 
     useEffect(() => {
         paymentForm.setData('amount', String(invoice.balance_due));
+        qrisForm.setData('amount', String(invoice.balance_due));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [invoice.balance_due]);
 
@@ -153,6 +196,37 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
             preserveScroll: true,
             onSuccess: () => paymentForm.setData('notes', ''),
         });
+    };
+
+    const submitQrisIntent: FormEventHandler = (event) => {
+        event.preventDefault();
+        qrisForm.post(route('billing.invoices.qris.store', invoice.id), {
+            preserveScroll: true,
+        });
+    };
+
+    const triggerQrisSync = () => {
+        setSyncingQris(true);
+        router.post(
+            route('billing.qris.sync'),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setSyncingQris(false),
+            },
+        );
+    };
+
+    const simulateSandboxPaid = (intentId: string) => {
+        setSimulatingIntentId(intentId);
+        router.post(
+            route('billing.qris.simulate-paid', intentId),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setSimulatingIntentId(null),
+            },
+        );
     };
 
     const submitVoid: FormEventHandler = (event) => {
@@ -191,6 +265,7 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
         visit.status !== 'cancelled' &&
         visit.has_signed_doctor_note &&
         !visit.has_pending_prescription &&
+        !visit.has_pending_lab &&
         invoice.status === 'paid';
 
     return (
@@ -230,7 +305,7 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
                                     <div>
                                         <p className="font-semibold text-[#162220]">{item.description}</p>
                                         <p className="tabular-nums text-[13px] text-[#465753]">
-                                            {item.item_type === 'medicine' ? 'Obat' : 'Layanan'} | {item.quantity}{' '}
+                                            {item.item_type === 'medicine' ? 'Obat' : item.item_type === 'lab' ? 'Laboratorium' : 'Layanan'} | {item.quantity}{' '}
                                             {item.unit_name ?? 'unit'} x {formatRupiah(item.unit_price)}
                                         </p>
                                     </div>
@@ -328,6 +403,17 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
                         <form onSubmit={submitPayment} className="space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-5 sm:p-6">
                             <h2 className="text-lg font-bold text-[#162220]">Terima Pembayaran (Split / Penuh)</h2>
 
+                            {!hasOpenShift && (
+                                <AlertBanner tone="warning" title="Sesi Kasir Belum Dibuka">
+                                    <p>Kasir wajib membuka sesi kasir sebelum menerima pembayaran.</p>
+                                    <Button asChild variant="outline" size="sm" className="mt-2">
+                                        <Link href={route('billing.shifts.index')}>Buka Sesi Kasir</Link>
+                                    </Button>
+                                </AlertBanner>
+                            )}
+
+                            {paymentForm.errors.shift && <AlertBanner tone="danger">{paymentForm.errors.shift}</AlertBanner>}
+
                             <div className="space-y-1.5">
                                 <Label htmlFor="pay-method">Metode Pembayaran Lokal</Label>
                                 <select
@@ -374,14 +460,114 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
                             </div>
 
                             <AlertBanner tone="info">
-                                QRIS Dinamis &amp; integrasi gateway cloud diaktifkan pada Fase 3. Saat server lokal offline, gunakan pembayaran Tunai.
+                                Saat server lokal offline atau jaringan internet terputus, terima pembayaran melalui Tunai.
                             </AlertBanner>
 
-                            <Button type="submit" size="lg" className="w-full" disabled={paymentForm.processing}>
+                            <Button type="submit" size="lg" className="w-full" disabled={paymentForm.processing || !hasOpenShift}>
                                 {paymentForm.processing && <Loader2 className="size-4 animate-spin stroke-[2]" aria-hidden="true" />}
                                 <span>Terima Pembayaran</span>
                             </Button>
                         </form>
+                    )}
+
+                    {(qrisConfig.enabled || qrisIntents.length > 0) && (
+                        <section className="space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-5 sm:p-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-lg font-bold text-[#162220]">Pembayaran QRIS Dinamis</h2>
+                                {qrisConfig.sandbox_mode && <StatusTag tone="teal">Mode Sandbox</StatusTag>}
+                            </div>
+
+                            {canAcceptPayment && qrisConfig.enabled && (
+                                <form onSubmit={submitQrisIntent} className="space-y-3 border-b border-[#D5DFDC] pb-4" noValidate>
+                                    {qrisForm.errors.shift && <AlertBanner tone="danger">{qrisForm.errors.shift}</AlertBanner>}
+                                    {qrisForm.errors.qris && <AlertBanner tone="danger">{qrisForm.errors.qris}</AlertBanner>}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="qris-amount">Nominal QRIS (Rp)</Label>
+                                        <Input
+                                            id="qris-amount"
+                                            type="number"
+                                            min="1"
+                                            max={invoice.balance_due}
+                                            value={qrisForm.data.amount}
+                                            onChange={(e) => qrisForm.setData('amount', e.target.value)}
+                                            className="tabular-nums"
+                                            required
+                                        />
+                                        {qrisForm.errors.amount && (
+                                            <p className="text-[14px] font-medium text-[#912018]">{qrisForm.errors.amount}</p>
+                                        )}
+                                    </div>
+                                    <Button type="submit" variant="secondary" size="lg" className="w-full" disabled={qrisForm.processing || !hasOpenShift}>
+                                        {qrisForm.processing && <Loader2 className="size-4 animate-spin stroke-[2]" aria-hidden="true" />}
+                                        <span>Buat Tagihan QRIS</span>
+                                    </Button>
+                                </form>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[14px] text-[#465753]">Riwayat Intent QRIS ({qrisIntents.length})</p>
+                                <Button type="button" variant="outline" size="sm" disabled={syncingQris} onClick={triggerQrisSync}>
+                                    <RefreshCw className={`size-4 stroke-[2] ${syncingQris ? 'animate-spin' : ''}`} aria-hidden="true" />
+                                    <span>Sinkronkan Status QRIS</span>
+                                </Button>
+                            </div>
+
+                            {qrisIntents.length === 0 ? (
+                                <p className="text-[14px] text-[#465753]">Belum ada tagihan QRIS dibuat untuk invoice ini.</p>
+                            ) : (
+                                <div className="space-y-3">
+                                    {qrisIntents.map((intent) => (
+                                        <div key={intent.id} className="space-y-2 rounded-[10px] border border-[#D5DFDC] bg-[#F8F9F7] p-3.5 text-[14px]">
+                                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-bold text-[#162220] tabular-nums">{intent.order_id}</p>
+                                                    <p className="font-semibold text-[#0F5C58] tabular-nums">{formatRupiah(intent.amount)}</p>
+                                                </div>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    <StatusTag tone={qrisStatusTone(intent.payment_status)}>
+                                                        Bayar: {intent.payment_status}
+                                                    </StatusTag>
+                                                    <StatusTag tone={qrisStatusTone(intent.sync_status)}>
+                                                        Sync: {intent.sync_status}
+                                                    </StatusTag>
+                                                </div>
+                                            </div>
+
+                                            {intent.qr_payload && intent.payment_status === 'pending' && (
+                                                <div className="space-y-1">
+                                                    <p className="text-[12px] font-semibold text-[#465753]">Payload QRIS:</p>
+                                                    <code className="block max-h-20 overflow-auto rounded-[6px] border border-[#D5DFDC] bg-white p-2 text-[12px] break-all text-[#162220]">
+                                                        {intent.qr_payload}
+                                                    </code>
+                                                </div>
+                                            )}
+
+                                            {intent.expires_at && (
+                                                <p className="text-[12px] text-[#465753] tabular-nums">
+                                                    Kedaluwarsa: {new Date(intent.expires_at).toLocaleString('id-ID')}
+                                                </p>
+                                            )}
+
+                                            {qrisConfig.sandbox_mode && intent.payment_status === 'pending' && permissions.canPay && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="w-full"
+                                                    disabled={simulatingIntentId === intent.id}
+                                                    onClick={() => simulateSandboxPaid(intent.id)}
+                                                >
+                                                    {simulatingIntentId === intent.id && (
+                                                        <Loader2 className="size-4 animate-spin stroke-[2]" aria-hidden="true" />
+                                                    )}
+                                                    <span>Simulasikan Webhook Lunas (Sandbox)</span>
+                                                </Button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
                     )}
 
                     {visit && (
@@ -394,6 +580,7 @@ export default function InvoiceDetail({ invoice, visit, patient, paymentMethods,
                             <ul className="space-y-1 text-[14px] text-[#162220]">
                                 <li>RME Dokter Sah: {visit.has_signed_doctor_note ? 'Sudah' : 'Belum'}</li>
                                 <li>Resep Farmasi: {visit.has_pending_prescription ? 'Masih menunggu penyerahan' : 'Tuntas / Tidak ada'}</li>
+                                <li>Laboratorium: {visit.has_pending_lab ? 'Masih menunggu validasi' : 'Tuntas / Tidak ada'}</li>
                                 <li>Tagihan Lunas: {invoice.status === 'paid' ? 'Sudah Lunas' : 'Belum Lunas'}</li>
                             </ul>
 

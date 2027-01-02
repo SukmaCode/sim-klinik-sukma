@@ -5,7 +5,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-    'inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F5C58] disabled:pointer-events-none disabled:opacity-55 active:translate-y-[0.5px] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+    'inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-sm text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F5C58] disabled:pointer-events-none disabled:opacity-55 active:translate-y-[0.5px] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
     {
         variants: {
             variant: {
@@ -17,9 +17,9 @@ const buttonVariants = cva(
                 link: 'min-h-0 px-0 text-[#0F5C58] underline-offset-4 hover:underline',
             },
             size: {
-                default: 'min-h-[44px] px-4 py-2.5',
-                sm: 'min-h-[44px] px-3 py-2 text-[15px]',
-                lg: 'min-h-[48px] px-6 py-3',
+                default: 'min-h-[40px] px-4 py-2.5 text-xs',
+                sm: 'min-h-[40px] px-3 py-2 text-sm',
+                lg: 'min-h-[48px] px-6 py-3 text-lg',
                 icon: 'h-11 w-11',
             },
         },

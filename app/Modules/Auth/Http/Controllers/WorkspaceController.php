@@ -3,29 +3,27 @@
 namespace App\Modules\Auth\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Reporting\Contracts\RoleDashboardQuery;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class WorkspaceController extends Controller
 {
+    public function __construct(
+        private readonly RoleDashboardQuery $dashboardQuery,
+    ) {}
+
     public function index(Request $request): Response
     {
-        $plannedModules = collect(config('modules.modules', []))
-            ->filter(fn (array $meta): bool => ! ($meta['enabled'] ?? false))
-            ->map(fn (array $meta, string $key): array => [
-                'key' => $key,
-                'phase' => $meta['phase'] ?? 1,
-            ])
-            ->values()
-            ->all();
+        $user = $request->user();
 
         return Inertia::render('Auth::WorkspaceHome', [
-            'plannedModuleCount' => count($plannedModules),
+            'dashboard' => $this->dashboardQuery->forUser($user),
             'activeModuleCount' => collect(config('modules.modules', []))
                 ->filter(fn (array $meta): bool => (bool) ($meta['enabled'] ?? false))
                 ->count(),
-            'userStatus' => $request->user()?->status,
+            'userStatus' => $user?->status,
         ]);
     }
 }

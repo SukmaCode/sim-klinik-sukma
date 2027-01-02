@@ -20,6 +20,15 @@ class AuthService
     /** @throws ValidationException */
     public function attemptLogin(string $identifier, string $password, bool $remember, Request $request): User
     {
+        $user = $this->authenticateCredentials($identifier, $password, $request);
+        $this->completeLogin($user, $remember, $request, 'password');
+
+        return $user;
+    }
+
+    /** @throws ValidationException */
+    public function authenticateCredentials(string $identifier, string $password, Request $request): User
+    {
         $normalized = trim($identifier);
         $clinicId = $this->clinicContext->currentClinicId($request);
 
@@ -65,6 +74,11 @@ class AuthService
             ]);
         }
 
+        return $user;
+    }
+
+    public function completeLogin(User $user, bool $remember, Request $request, string $authMethod = 'password'): void
+    {
         Auth::guard('web')->login($user, $remember);
         $user->forceFill(['last_login_at' => now()])->save();
 
@@ -75,11 +89,13 @@ class AuthService
             action: 'user.logged_in',
             recordType: 'users',
             recordId: $user->id,
-            newValues: ['username' => $user->username, 'email' => $user->email],
+            newValues: [
+                'username' => $user->username,
+                'email' => $user->email,
+                'auth_method' => $authMethod,
+            ],
             request: $request,
         );
-
-        return $user;
     }
 
     public function logout(Request $request): void

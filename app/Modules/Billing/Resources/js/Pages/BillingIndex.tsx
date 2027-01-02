@@ -17,6 +17,7 @@ interface VisitRow {
     patient_name: string;
     has_signed_doctor_note: boolean;
     has_pending_prescription: boolean;
+    has_pending_lab?: boolean;
     billable_count: number;
     latest_invoice: {
         id: string;
@@ -129,6 +130,7 @@ export default function BillingIndex({ visitRows, invoices, permissions }: Billi
                                                 <StatusTag tone="neutral">RME Belum Sah</StatusTag>
                                             )}
                                             {row.has_pending_prescription && <StatusTag tone="warning">Resep Belum Selesai</StatusTag>}
+                                            {row.has_pending_lab && <StatusTag tone="warning">Lab Belum Selesai</StatusTag>}
                                         </div>
                                         <h2 className="text-base font-bold text-[#162220]">{row.patient_name}</h2>
                                         <p className="tabular-nums text-[14px] text-[#465753]">

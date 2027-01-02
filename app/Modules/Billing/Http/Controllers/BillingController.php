@@ -4,16 +4,22 @@ namespace App\Modules\Billing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Clinic;
+use App\Modules\Billing\Cloud\Services\MidtransQrisGateway;
 use App\Modules\Billing\Http\Requests\ProcessRefundRequest;
 use App\Modules\Billing\Http\Requests\RecordPaymentRequest;
 use App\Modules\Billing\Http\Requests\StoreInvoiceRequest;
 use App\Modules\Billing\Http\Requests\VoidInvoiceRequest;
 use App\Modules\Billing\Models\Invoice;
 use App\Modules\Billing\Models\Payment;
+use App\Modules\Billing\Models\PaymentIntent;
 use App\Modules\Billing\Models\PaymentMethod;
 use App\Modules\Billing\Models\Receipt;
+use App\Modules\Billing\Services\CashierShiftService;
+use App\Modules\Billing\Services\CloudPaymentSyncService;
 use App\Modules\Billing\Services\InvoiceService;
 use App\Modules\Billing\Services\PaymentService;
+use App\Modules\Billing\Services\QrisPaymentService;
+use App\Modules\Laboratory\Contracts\LaboratoryBillingQuery;
 use App\Modules\Patient\Contracts\PatientSummaryQuery;
 use App\Modules\Pharmacy\Contracts\PharmacyBillingQuery;
 use App\Modules\Visit\Contracts\VisitGateway;
@@ -29,8 +35,13 @@ class BillingController extends Controller
     public function __construct(
         private readonly InvoiceService $invoiceService,
         private readonly PaymentService $paymentService,
+        private readonly CashierShiftService $shiftService,
+        private readonly QrisPaymentService $qrisPaymentService,
+        private readonly CloudPaymentSyncService $cloudSyncService,
+        private readonly MidtransQrisGateway $midtransGateway,
         private readonly VisitGateway $visitGateway,
         private readonly PharmacyBillingQuery $pharmacyBillingQuery,
+        private readonly LaboratoryBillingQuery $laboratoryBillingQuery,
         private readonly PatientSummaryQuery $patientQuery,
     ) {}
 
@@ -76,6 +87,16 @@ class BillingController extends Controller
                 ->all()
             : [];
 
+        $pendingLabVisitIds = count($visitIds) > 0
+            ? DB::table('lab_orders')
+                ->where('clinic_id', $clinicId)
+                ->whereIn('visit_id', $visitIds)
+                ->whereIn('status', ['ordered', 'sample_collected', 'processing', 'needs_recollection'])
+                ->pluck('visit_id')
+                ->flip()
+                ->all()
+            : [];
+
         $invoiceByVisit = count($visitIds) > 0
             ? DB::table('invoices')
                 ->where('clinic_id', $clinicId)
@@ -86,7 +107,7 @@ class BillingController extends Controller
                 ->groupBy('visit_id')
             : collect();
 
-        $visitRows = $readyVisits->map(function ($row) use ($signedVisitIds, $pendingRxVisitIds, $invoiceByVisit): array {
+        $visitRows = $readyVisits->map(function ($row) use ($signedVisitIds, $pendingRxVisitIds, $pendingLabVisitIds, $invoiceByVisit): array {
             $activeInv = $invoiceByVisit->get($row->visit_id)?->first();
             $serviceCount = DB::table('visit_services')
                 ->where('visit_id', $row->visit_id)
@@ -97,6 +118,12 @@ class BillingController extends Controller
                 ->join('prescriptions', 'prescriptions.id', '=', 'dispensings.prescription_id')
                 ->where('prescriptions.visit_id', $row->visit_id)
                 ->where('dispensings.status', '!=', 'cancelled')
+                ->count();
+            $labCount = DB::table('lab_order_items')
+                ->join('lab_orders', 'lab_orders.id', '=', 'lab_order_items.lab_order_id')
+                ->where('lab_orders.visit_id', $row->visit_id)
+                ->whereNotIn('lab_orders.status', ['cancelled', 'rejected'])
+                ->whereNotIn('lab_order_items.status', ['cancelled', 'rejected'])
                 ->count();
 
             return [
@@ -109,7 +136,8 @@ class BillingController extends Controller
                 'patient_name' => $row->patient_name,
                 'has_signed_doctor_note' => isset($signedVisitIds[$row->visit_id]),
                 'has_pending_prescription' => isset($pendingRxVisitIds[$row->visit_id]),
-                'billable_count' => $serviceCount + $dispensedCount,
+                'has_pending_lab' => isset($pendingLabVisitIds[$row->visit_id]),
+                'billable_count' => $serviceCount + $dispensedCount + $labCount,
                 'latest_invoice' => $activeInv ? [
                     'id' => $activeInv->id,
                     'invoice_number' => $activeInv->invoice_number,
@@ -186,6 +214,31 @@ class BillingController extends Controller
             ->orderBy('code')
             ->get(['id', 'code', 'name', 'method_type']);
 
+        $qrisMethod = PaymentMethod::query()
+            ->where('clinic_id', $invoice->clinic_id)
+            ->where('code', 'QRIS')
+            ->first(['id', 'is_active']);
+
+        $qrisIntents = PaymentIntent::query()
+            ->where('clinic_id', $invoice->clinic_id)
+            ->where('invoice_id', $invoice->id)
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get()
+            ->map(fn (PaymentIntent $intent): array => [
+                'id' => $intent->id,
+                'order_id' => $intent->order_id,
+                'amount' => (float) $intent->amount,
+                'payment_status' => $intent->payment_status,
+                'sync_status' => $intent->sync_status,
+                'qr_payload' => $intent->provider_reference['qr_payload'] ?? null,
+                'provider_transaction_id' => $intent->provider_transaction_id,
+                'expires_at' => $intent->expires_at?->toIso8601String(),
+                'paid_at' => $intent->paid_at?->toIso8601String(),
+                'last_synced_at' => $intent->last_synced_at?->toIso8601String(),
+            ])
+            ->values();
+
         $hasSignedDoctorNote = $visit ? DB::table('medical_records')
             ->where('clinic_id', $invoice->clinic_id)
             ->where('visit_id', $visit->id)
@@ -197,6 +250,12 @@ class BillingController extends Controller
             ->where('clinic_id', $invoice->clinic_id)
             ->where('visit_id', $visit->id)
             ->whereIn('status', ['created', 'queued', 'processing', 'partially_dispensed'])
+            ->exists() : false;
+
+        $hasPendingLab = $visit ? DB::table('lab_orders')
+            ->where('clinic_id', $invoice->clinic_id)
+            ->where('visit_id', $visit->id)
+            ->whereIn('status', ['ordered', 'sample_collected', 'processing', 'needs_recollection'])
             ->exists() : false;
 
         $unbilledCount = 0;
@@ -220,6 +279,11 @@ class BillingController extends Controller
             }
             foreach ($this->pharmacyBillingQuery->billableDispensingsForVisit($invoice->clinic_id, $visit->id) as $m) {
                 if (! isset($invoicedKeys["dispensing_items:{$m['id']}"])) {
+                    $unbilledCount++;
+                }
+            }
+            foreach ($this->laboratoryBillingQuery->billableLabItemsForVisit($invoice->clinic_id, $visit->id) as $l) {
+                if (! isset($invoicedKeys["lab_order_items:{$l['id']}"])) {
                     $unbilledCount++;
                 }
             }
@@ -282,10 +346,18 @@ class BillingController extends Controller
                 'status' => $visit->status,
                 'has_signed_doctor_note' => $hasSignedDoctorNote,
                 'has_pending_prescription' => $hasPendingPrescription,
+                'has_pending_lab' => $hasPendingLab,
                 'unbilled_count' => $unbilledCount,
             ] : null,
             'patient' => $patient,
             'paymentMethods' => $paymentMethods,
+            'qrisConfig' => [
+                'enabled' => (bool) ($qrisMethod?->is_active ?? false),
+                'method_id' => $qrisMethod?->id,
+                'sandbox_mode' => ! $this->midtransGateway->isProduction(),
+            ],
+            'qrisIntents' => $qrisIntents,
+            'hasOpenShift' => $this->shiftService->findOpenShift($user->clinic_id, $user->id) !== null,
             'permissions' => [
                 'canPay' => $user->hasPermission('payments.create'),
                 'canVoid' => $user->hasPermission('payments.void'),
@@ -302,6 +374,49 @@ class BillingController extends Controller
 
         return redirect()->route('billing.invoices.show', $invoice->id)
             ->with('success', "Pembayaran {$payment->payment_number} berhasil dicatat dan struk diterbitkan.");
+    }
+
+    public function createQrisIntent(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+        ], [
+            'amount.required' => 'Masukkan nominal tagihan QRIS.',
+            'amount.gt' => 'Nominal QRIS harus lebih dari Rp 0.',
+        ]);
+
+        $intent = $this->qrisPaymentService->createIntent(
+            $request->user(),
+            $invoice,
+            (float) $validated['amount'],
+            $request,
+        );
+
+        return redirect()->route('billing.invoices.show', $invoice->id)
+            ->with('success', "Tagihan QRIS {$intent->order_id} berhasil dibuat. Menunggu pembayaran dari pasien.");
+    }
+
+    public function syncQris(Request $request): RedirectResponse
+    {
+        $summary = $this->cloudSyncService->syncClinic($request->user()->clinic_id, $request->user());
+
+        $message = "Sinkronisasi QRIS selesai: {$summary['synced']} disinkronkan";
+        if ($summary['needs_review'] > 0) {
+            $message .= ", {$summary['needs_review']} perlu tinjauan manual";
+        }
+        if ($summary['failed'] > 0) {
+            $message .= ", {$summary['failed']} gagal";
+        }
+
+        return back()->with('success', $message.'.');
+    }
+
+    public function simulateQrisPaid(Request $request, PaymentIntent $paymentIntent): RedirectResponse
+    {
+        $result = $this->qrisPaymentService->simulateSandboxPaid($request->user(), $paymentIntent, $request);
+
+        return redirect()->route('billing.invoices.show', $paymentIntent->invoice_id)
+            ->with('success', "Simulasi webhook sandbox ({$result['webhook']['status']}) selesai. Sinkronisasi: {$result['sync']['synced']} transaksi diperbarui.");
     }
 
     public function showReceipt(Request $request, Receipt $receipt): Response

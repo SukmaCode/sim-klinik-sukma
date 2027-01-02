@@ -228,11 +228,16 @@ export default function VisitsIndex({
             title="Pendaftaran & Antrean"
             subtitle="Pendaftaran kunjungan rawat jalan dengan pemisahan tegas antara Status Kunjungan dan Status Tagihan."
             actions={
-                canCreate ? (
-                    <Button type="button" size="lg" onClick={() => setModalOpen(true)}>
-                        Daftarkan Kunjungan Baru
+                <div className="flex items-center justify-center gap-2">
+                    <Button asChild variant="outline">
+                        <Link href={route('visits.display')}>Layar Antrean</Link>
                     </Button>
-                ) : undefined
+                    {canCreate && (
+                        <Button type="button" onClick={() => setModalOpen(true)}>
+                            Daftarkan Kunjungan Baru
+                        </Button>
+                    )}
+                </div>
             }
         >
             <Head title="Pendaftaran & Antrean" />
@@ -242,7 +247,9 @@ export default function VisitsIndex({
                 <form onSubmit={handlePatientSearch} className="space-y-3">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div className="min-w-0 flex-1 space-y-1.5">
-                            <Label htmlFor="quick-patient-search">Pencarian Pasien Terdaftar</Label>
+                            <Label className="text-sm" htmlFor="quick-patient-search">
+                                Pencarian Pasien Terdaftar
+                            </Label>
                             <div className="relative">
                                 <Search
                                     className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 stroke-[2] text-[#465753]"
@@ -273,7 +280,7 @@ export default function VisitsIndex({
                             />
                         </div>
 
-                        <Button type="submit" size="lg" disabled={isLoading}>
+                        <Button type="submit" size="sm" disabled={isLoading}>
                             Cari Pasien
                         </Button>
                     </div>
@@ -302,7 +309,7 @@ export default function VisitsIndex({
                                     >
                                         <div className="min-w-0">
                                             <p className="truncate font-semibold text-[#162220]">{patient.full_name}</p>
-                                            <p className="tabular-nums text-[13px] text-[#465753]">
+                                            <p className="text-[13px] text-[#465753] tabular-nums">
                                                 {patient.patient_number} {!patient.has_nik ? '| NIK Belum Ada' : ''}
                                             </p>
                                         </div>
@@ -326,9 +333,10 @@ export default function VisitsIndex({
                     <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter layanan antrean">
                         <Button
                             type="button"
-                            size="sm"
+                            // size="sm"
                             variant={queueTypeFilter === 'all' ? 'default' : 'outline'}
                             onClick={() => reloadList(selectedDate, 'all', searchText)}
+                            className="min-h-9"
                         >
                             Semua Layanan
                         </Button>
@@ -339,6 +347,7 @@ export default function VisitsIndex({
                                 size="sm"
                                 variant={queueTypeFilter === type.id ? 'default' : 'outline'}
                                 onClick={() => reloadList(selectedDate, type.id, searchText)}
+                                className="min-h-9 text-xs"
                             >
                                 {type.name}
                             </Button>
@@ -375,16 +384,16 @@ export default function VisitsIndex({
 
                     {!isLoading && !loadError && queueRows.length > 0 && (
                         <>
-                            <div className="hidden overflow-x-auto rounded-[12px] border border-[#D5DFDC] bg-white sm:block">
+                            <div className="hidden overflow-x-auto rounded-sm border border-[#D5DFDC] bg-white sm:block">
                                 <table className="w-full border-collapse text-left text-[15px]">
                                     <thead>
-                                        <tr className="border-b border-[#D5DFDC] bg-[#F8F9F7] text-[14px] font-semibold text-[#465753]">
-                                            <th className="px-4 py-3.5">No. Antrean</th>
-                                            <th className="px-4 py-3.5">Pasien &amp; No. RM</th>
-                                            <th className="px-4 py-3.5">Layanan &amp; Dokter</th>
-                                            <th className="px-4 py-3.5">Status Kunjungan</th>
-                                            <th className="px-4 py-3.5">Status Tagihan</th>
-                                            <th className="px-4 py-3.5 text-right">Aksi</th>
+                                        <tr className="relative border-b border-[#D5DFDC] bg-[#F8F9F7] text-xs font-semibold text-[#465753]">
+                                            <th className="sticky left-0 z-10 min-w-[200px] bg-[#F8F9F7] px-4 py-3">Aksi</th>
+                                            <th className="min-w-[120px] px-4 py-3">No. Antrean</th>
+                                            <th className="min-w-[200px] px-4 py-3">Pasien &amp; No. RM</th>
+                                            <th className="min-w-[200px] px-4 py-3">Layanan &amp; Dokter</th>
+                                            <th className="min-w-[200px] px-4 py-3">Status Kunjungan</th>
+                                            <th className="min-w-[200px] px-4 py-3">Status Tagihan</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#D5DFDC]">
@@ -395,44 +404,71 @@ export default function VisitsIndex({
                                             const isActiveRow = activeCall?.id === row.id;
 
                                             return (
-                                                <tr key={row.id} className={isActiveRow ? 'bg-[#E7F1EF]/70' : 'hover:bg-[#F8F9F7]'}>
-                                                    <td className="px-4 py-3.5 align-top">
-                                                        <p className="tabular-nums text-base font-bold text-[#162220]">{row.display_number}</p>
-                                                        {row.priority_level > 0 && <StatusTag tone="warning">Prioritas</StatusTag>}
-                                                    </td>
-                                                    <td className="px-4 py-3.5 align-top">
-                                                        <p className="font-semibold text-[#162220]">{row.patient_name}</p>
-                                                        <p className="tabular-nums text-[13px] text-[#465753]">{row.patient_number}</p>
-                                                    </td>
-                                                    <td className="px-4 py-3.5 align-top">
-                                                        <p className="font-medium text-[#162220]">{row.queue_type_name}</p>
-                                                        <p className="text-[13px] text-[#465753]">{row.practitioner_name}</p>
-                                                    </td>
-                                                    <td className="px-4 py-3.5 align-top">
-                                                        <div className="flex flex-col items-start gap-1">
-                                                            <StatusTag tone={qMeta.tone}>{qMeta.label}</StatusTag>
-                                                            <span className="text-[12px] text-[#465753]">Kunjungan: {vMeta.label}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-4 py-3.5 align-top">
-                                                        <StatusTag tone={bMeta.tone}>{bMeta.label}</StatusTag>
-                                                    </td>
-                                                    <td className="px-4 py-3.5 text-right align-top">
-                                                        <div className="flex justify-end gap-2">
+                                                <tr
+                                                    key={row.id}
+                                                    className={`group relative text-xs ${isActiveRow ? 'bg-[#E7F1EF]/70' : 'hover:bg-[#F8F9F7]'}`}
+                                                >
+                                                    <td
+                                                        className={`sticky left-0 z-10 px-4 py-3 align-top transition-colors ${
+                                                            isActiveRow ? 'bg-[#E7F1EF]' : 'bg-white group-hover:bg-[#F8F9F7]'
+                                                        }`}
+                                                    >
+                                                        <div className="flex justify-start gap-2">
+                                                            <Button asChild variant="outline" size="default" className="px-3 py-0">
+                                                                <Link href={route('visits.show', row.visit_id)}>Detail</Link>
+                                                            </Button>
                                                             {canCall && (row.queue_status === 'waiting' || row.queue_status === 'skipped') && (
                                                                 <Button
                                                                     type="button"
-                                                                    size="sm"
+                                                                    size="default"
                                                                     disabled={actingId === row.id}
                                                                     onClick={() => runQueueAction(row.id, 'call')}
                                                                 >
                                                                     Panggil
                                                                 </Button>
                                                             )}
-                                                            <Button asChild variant="outline" size="sm">
-                                                                <Link href={route('visits.show', row.visit_id)}>Detail</Link>
-                                                            </Button>
+                                                            {canCall && row.queue_status === 'completed' && (
+                                                                <StatusTag tone="warning" className="cursor-not-allowed px-4 py-2.5">
+                                                                    Selesai
+                                                                </StatusTag>
+                                                            )}
+                                                            {canCall && row.queue_status === 'in_service' && (
+                                                                <StatusTag tone="warning" className="cursor-not-allowed px-4 py-2.5">
+                                                                    Sedang Di Layani
+                                                                </StatusTag>
+                                                            )}
+                                                            {canCall && row.queue_status === 'cancelled' && (
+                                                                <StatusTag tone="warning" className="cursor-not-allowed px-4 py-2.5">
+                                                                    Dibatalkan
+                                                                </StatusTag>
+                                                            )}
+                                                            {canCall && row.queue_status === 'ready_to_close' && (
+                                                                <StatusTag tone="warning" className="cursor-not-allowed px-4 py-2.5">
+                                                                    Siap Ditutup
+                                                                </StatusTag>
+                                                            )}
                                                         </div>
+                                                    </td>
+                                                    <td className="px-4 py-3 align-top">
+                                                        <p className="font-bold text-[#162220] tabular-nums">{row.display_number}</p>
+                                                        {row.priority_level > 0 && <StatusTag tone="warning">Prioritas</StatusTag>}
+                                                    </td>
+                                                    <td className="px-4 py-3 align-top">
+                                                        <p className="font-semibold text-[#162220]">{row.patient_name}</p>
+                                                        <p className="text-[13px] text-[#465753] tabular-nums">{row.patient_number}</p>
+                                                    </td>
+                                                    <td className="px-4 py-3 align-top">
+                                                        <p className="font-medium text-[#162220]">{row.queue_type_name}</p>
+                                                        <p className="text-[13px] text-[#465753]">{row.practitioner_name}</p>
+                                                    </td>
+                                                    <td className="px-4 py-3 align-top">
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            <StatusTag tone={qMeta.tone}>{qMeta.label}</StatusTag>
+                                                            <span className="text-[12px] text-[#465753]">Kunjungan: {vMeta.label}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3 align-top">
+                                                        <StatusTag tone={bMeta.tone}>{bMeta.label}</StatusTag>
                                                     </td>
                                                 </tr>
                                             );
@@ -450,9 +486,9 @@ export default function VisitsIndex({
                                         <article key={row.id} className="space-y-3 rounded-[12px] border border-[#D5DFDC] bg-white p-4">
                                             <div className="flex items-start justify-between gap-2">
                                                 <div>
-                                                    <p className="tabular-nums text-xl font-bold text-[#0F5C58]">{row.display_number}</p>
+                                                    <p className="text-xl font-bold text-[#0F5C58] tabular-nums">{row.display_number}</p>
                                                     <h3 className="text-base font-bold text-[#162220]">{row.patient_name}</h3>
-                                                    <p className="tabular-nums text-[13px] text-[#465753]">
+                                                    <p className="text-[13px] text-[#465753] tabular-nums">
                                                         {row.patient_number} | {row.queue_type_name}
                                                     </p>
                                                 </div>
@@ -491,17 +527,17 @@ export default function VisitsIndex({
                 <aside className="order-first space-y-4 lg:order-last">
                     <section className="space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-5">
                         <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-lg font-bold text-[#162220]">Panel Panggilan Aktif</h2>
+                            <h2 className="text-sm font-bold text-[#162220]">Panel Panggilan Aktif</h2>
                             {activeCall && <StatusTag tone="teal">{queueStatusMeta(activeCall.queue_status).label}</StatusTag>}
                         </div>
 
                         {activeCall ? (
                             <>
                                 <div className="rounded-[10px] border border-[#B6D3CE] bg-[#E7F1EF] p-4">
-                                    <p className="text-[13px] font-medium text-[#465753]">Nomor Antrean Saat Ini</p>
-                                    <p className="tabular-nums mt-1 text-3xl font-bold text-[#0F5C58]">{activeCall.display_number}</p>
-                                    <p className="mt-1 font-semibold text-[#162220]">{activeCall.patient_name}</p>
-                                    <p className="tabular-nums text-[13px] text-[#465753]">
+                                    <p className="text-xs font-medium text-[#465753]">Nomor Antrean Saat Ini</p>
+                                    <p className="mt-1 text-2xl font-bold text-[#0F5C58] tabular-nums">{activeCall.display_number}</p>
+                                    <p className="mt-1 text-sm font-semibold text-[#162220]">{activeCall.patient_name}</p>
+                                    <p className="text-xs text-[#465753] tabular-nums">
                                         {activeCall.patient_number} | {activeCall.queue_type_name}
                                     </p>
                                 </div>
@@ -511,7 +547,7 @@ export default function VisitsIndex({
                                         {activeCall.queue_status === 'called' && (
                                             <Button
                                                 type="button"
-                                                size="lg"
+                                                size="sm"
                                                 className="w-full"
                                                 disabled={actingId === activeCall.id}
                                                 onClick={() => runQueueAction(activeCall.id, 'start')}
@@ -571,7 +607,12 @@ export default function VisitsIndex({
 
             {/* Registration modal */}
             {modalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="visit-modal-title">
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="visit-modal-title"
+                >
                     <div className="fixed inset-0 bg-[#162220]/45" onClick={() => setModalOpen(false)} />
                     <form
                         onSubmit={submitVisit}

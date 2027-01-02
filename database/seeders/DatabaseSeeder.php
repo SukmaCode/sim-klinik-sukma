@@ -12,6 +12,7 @@ class DatabaseSeeder extends Seeder
             InitialClinicSeeder::class,
             RbacSeeder::class,
             ClinicMasterSeeder::class,
+            LabMasterSeeder::class,
         ]);
 
         if (! app()->environment(['local', 'testing'])) {

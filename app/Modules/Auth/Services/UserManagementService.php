@@ -144,6 +144,37 @@ class UserManagementService
         });
     }
 
+    public function resetMfa(User $actor, User $target, string $reason, Request $request): User
+    {
+        $this->assertSameClinic($actor, $target);
+
+        return DB::transaction(function () use ($actor, $target, $reason, $request): User {
+            $wasEnabled = (bool) $target->mfa_enabled;
+
+            $target->forceFill([
+                'mfa_enabled' => false,
+                'mfa_secret_encrypted' => null,
+                'mfa_recovery_codes_encrypted' => null,
+                'mfa_confirmed_at' => null,
+            ])->save();
+
+            $this->auditLogger->logActivity(
+                clinicId: $actor->clinic_id,
+                actorUserId: $actor->id,
+                module: 'auth',
+                action: 'user.mfa_reset',
+                recordType: 'users',
+                recordId: $target->id,
+                oldValues: ['mfa_enabled' => $wasEnabled],
+                newValues: ['mfa_enabled' => false],
+                reason: $reason,
+                request: $request,
+            );
+
+            return $target->fresh(['roles']);
+        });
+    }
+
     /**
      * Keputusan owner: untuk saat ini 1 pengguna hanya boleh memiliki tepat 1 peran.
      */

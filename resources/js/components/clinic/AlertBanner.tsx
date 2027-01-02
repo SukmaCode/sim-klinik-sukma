@@ -41,9 +41,9 @@ export function AlertBanner({ tone = 'info', title, children, className, role }:
     return (
         <div
             role={role ?? (tone === 'danger' || tone === 'warning' ? 'alert' : 'status')}
-            className={cn('flex items-start gap-3 rounded-[12px] border px-4 py-3.5 text-[15px] leading-relaxed', box, className)}
+            className={cn('flex items-start gap-3 rounded-sm border px-4 py-2 text-xs leading-relaxed', box, className)}
         >
-            <Icon className={cn('mt-0.5 size-5 shrink-0 stroke-[2]', iconColor)} aria-hidden="true" />
+            <Icon className={cn('mt-0.5 size-5 shrink-0 stroke-2', iconColor)} aria-hidden="true" />
             <div className="min-w-0 flex-1">
                 {title && <p className="font-semibold">{title}</p>}
                 <div className={cn(title && 'mt-0.5')}>{children}</div>

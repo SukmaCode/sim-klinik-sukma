@@ -21,7 +21,7 @@ export function StatusTag({ tone = 'neutral', children, className }: StatusTagPr
     return (
         <span
             className={cn(
-                'inline-flex items-center rounded-[6px] border px-2.5 py-1 text-[13px] leading-none font-semibold whitespace-nowrap',
+                'inline-flex items-center rounded-sm text-[12px] leading-none font-semibold whitespace-nowrap',
                 toneClasses[tone],
                 className,
             )}

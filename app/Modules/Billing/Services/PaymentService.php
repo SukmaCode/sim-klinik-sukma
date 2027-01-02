@@ -4,6 +4,7 @@ namespace App\Modules\Billing\Services;
 
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Billing\Models\CashierShift;
 use App\Modules\Billing\Models\Invoice;
 use App\Modules\Billing\Models\Payment;
 use App\Modules\Billing\Models\PaymentMethod;
@@ -67,12 +68,24 @@ class PaymentService
 
             if ($method->requires_gateway) {
                 throw ValidationException::withMessages([
-                    'payment_method_id' => 'Metode pembayaran gateway (QRIS) baru diaktifkan pada Fase 3.',
+                    'payment_method_id' => 'Gunakan alur QRIS Dinamis untuk metode pembayaran gateway.',
                 ]);
             }
 
             // Wajib NULL (bukan string kosong '') karena unique index pada kolom opsional ini
             $idempotencyKey = ! empty($data['idempotency_key']) ? trim((string) $data['idempotency_key']) : null;
+
+            $openShift = CashierShift::query()
+                ->where('clinic_id', $actor->clinic_id)
+                ->where('cashier_user_id', $actor->id)
+                ->where('status', 'open')
+                ->first();
+
+            if (! $openShift) {
+                throw ValidationException::withMessages([
+                    'shift' => 'Kasir wajib membuka sesi kasir terlebih dahulu sebelum menerima pembayaran.',
+                ]);
+            }
 
             $payPrefix = 'PAY-'.now()->format('Ymd').'-';
             $paymentNumber = $this->numberGenerator->next('payments', 'payment_number', $actor->clinic_id, $payPrefix);
@@ -81,6 +94,7 @@ class PaymentService
                 'clinic_id' => $actor->clinic_id,
                 'invoice_id' => $lockedInvoice->id,
                 'payment_method_id' => $method->id,
+                'cashier_shift_id' => $openShift->id,
                 'payment_number' => $paymentNumber,
                 'provider' => null,
                 'provider_transaction_id' => null,

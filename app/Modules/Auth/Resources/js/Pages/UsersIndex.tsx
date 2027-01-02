@@ -17,6 +17,7 @@ interface ManagedUser {
     email: string | null;
     phone: string | null;
     status: 'active' | 'inactive' | 'suspended';
+    mfa_enabled: boolean;
     last_login_at: string | null;
     role: RoleSummary | null;
 }
@@ -54,6 +55,9 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
     const [statusModalUser, setStatusModalUser] = useState<ManagedUser | null>(null);
     const [statusReason, setStatusReason] = useState('');
     const [statusSubmitting, setStatusSubmitting] = useState(false);
+    const [resetMfaUser, setResetMfaUser] = useState<ManagedUser | null>(null);
+    const [resetMfaReason, setResetMfaReason] = useState('');
+    const [resetMfaSubmitting, setResetMfaSubmitting] = useState(false);
 
     const form = useForm({
         name: '',
@@ -65,17 +69,18 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
     });
 
     useEffect(() => {
-        if (!statusModalUser) return;
+        if (!statusModalUser && !resetMfaUser) return;
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 setStatusModalUser(null);
+                setResetMfaUser(null);
             }
         };
 
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [statusModalUser]);
+    }, [statusModalUser, resetMfaUser]);
 
     const applyFilters = (nextSearch: string, nextStatus: string) => {
         setIsFiltering(true);
@@ -167,6 +172,24 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
                     setStatusReason('');
                 },
                 onFinish: () => setStatusSubmitting(false),
+            },
+        );
+    };
+
+    const confirmResetMfa = () => {
+        if (!resetMfaUser || resetMfaReason.trim().length < 5) return;
+        setResetMfaSubmitting(true);
+
+        router.post(
+            route('auth.users.reset-mfa', resetMfaUser.id),
+            { reason: resetMfaReason.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setResetMfaUser(null);
+                    setResetMfaReason('');
+                },
+                onFinish: () => setResetMfaSubmitting(false),
             },
         );
     };
@@ -296,13 +319,29 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
                                                         <span className="font-medium text-[#162220]">{item.role?.name ?? 'Belum ada peran'}</span>
                                                     </td>
                                                     <td className="px-4 py-3.5 align-top">
-                                                        <StatusTag tone={statusMeta.tone}>{statusMeta.label}</StatusTag>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            <StatusTag tone={statusMeta.tone}>{statusMeta.label}</StatusTag>
+                                                            {item.mfa_enabled && <StatusTag tone="teal">MFA Aktif</StatusTag>}
+                                                        </div>
                                                     </td>
                                                     <td className="px-4 py-3.5 text-right align-top">
-                                                        <div className="flex justify-end gap-2">
+                                                        <div className="flex flex-wrap justify-end gap-2">
                                                             <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item)}>
                                                                 Ubah
                                                             </Button>
+                                                            {item.mfa_enabled && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => {
+                                                                        setResetMfaReason('');
+                                                                        setResetMfaUser(item);
+                                                                    }}
+                                                                >
+                                                                    Reset MFA
+                                                                </Button>
+                                                            )}
                                                             {!isSelf && (
                                                                 <Button
                                                                     type="button"
@@ -338,7 +377,10 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
                                                     <h3 className="truncate text-base font-bold text-[#162220]">{item.name}</h3>
                                                     <p className="text-[14px] text-[#465753]">{item.role?.name ?? 'Belum ada peran'}</p>
                                                 </div>
-                                                <StatusTag tone={statusMeta.tone}>{statusMeta.label}</StatusTag>
+                                                <div className="flex flex-wrap justify-end gap-1.5">
+                                                    <StatusTag tone={statusMeta.tone}>{statusMeta.label}</StatusTag>
+                                                    {item.mfa_enabled && <StatusTag tone="teal">MFA Aktif</StatusTag>}
+                                                </div>
                                             </div>
 
                                             <div className="space-y-0.5 text-[14px] text-[#465753]">
@@ -350,6 +392,19 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
                                                 <Button type="button" variant="outline" className="flex-1" onClick={() => startEdit(item)}>
                                                     Ubah
                                                 </Button>
+                                                {item.mfa_enabled && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        className="flex-1"
+                                                        onClick={() => {
+                                                            setResetMfaReason('');
+                                                            setResetMfaUser(item);
+                                                        }}
+                                                    >
+                                                        Reset MFA
+                                                    </Button>
+                                                )}
                                                 {!isSelf && (
                                                     <Button
                                                         type="button"
@@ -542,6 +597,54 @@ export default function UsersIndex({ users, roles, filters }: UsersIndexProps) {
                             >
                                 {statusSubmitting && <Loader2 className="size-4 animate-spin stroke-[2]" aria-hidden="true" />}
                                 <span>{statusModalUser.status === 'active' ? 'Konfirmasi Nonaktifkan' : 'Konfirmasi Aktifkan'}</span>
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/* Confirmation Modal for MFA reset */}
+            {resetMfaUser && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reset-mfa-title">
+                    <div className="fixed inset-0 bg-[#162220]/45" onClick={() => setResetMfaUser(null)} />
+                    <div className="relative z-10 w-full max-w-[460px] space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-6 shadow-lg">
+                        <div className="flex items-start justify-between gap-3">
+                            <h2 id="reset-mfa-title" className="text-lg font-bold text-[#162220]">
+                                Reset MFA Akun Staf
+                            </h2>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setResetMfaUser(null)}>
+                                <X className="size-4 stroke-[2]" aria-hidden="true" />
+                                <span>Tutup</span>
+                            </Button>
+                        </div>
+
+                        <AlertBanner tone="warning">
+                            MFA untuk akun <strong>{resetMfaUser.name}</strong> akan dinonaktifkan dan kode pemulihan lama dihapus. Staf dapat masuk
+                            kembali dengan kata sandi lalu menyiapkan ulang MFA jika diperlukan.
+                        </AlertBanner>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="reset-mfa-reason">Alasan Reset MFA (Wajib Audit, min. 5 karakter)</Label>
+                            <Input
+                                id="reset-mfa-reason"
+                                value={resetMfaReason}
+                                onChange={(event) => setResetMfaReason(event.target.value)}
+                                placeholder="Contoh: Ponsel autentikator staf hilang"
+                                required
+                            />
+                        </div>
+
+                        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                            <Button type="button" variant="outline" onClick={() => setResetMfaUser(null)}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                disabled={resetMfaSubmitting || resetMfaReason.trim().length < 5}
+                                onClick={confirmResetMfa}
+                            >
+                                {resetMfaSubmitting && <Loader2 className="size-4 animate-spin stroke-[2]" aria-hidden="true" />}
+                                <span>Konfirmasi Reset MFA</span>
                             </Button>
                         </div>
                     </div>

@@ -105,6 +105,43 @@ interface MedicineOption {
     available_stock: number;
 }
 
+interface LabTestOption {
+    id: string;
+    test_code: string;
+    name: string;
+    specimen_type: string | null;
+    default_unit: string | null;
+    reference_range: string | null;
+    default_price: number;
+}
+
+interface LabOrderSummary {
+    id: string;
+    order_number: string;
+    status: string;
+    priority: string;
+    ordered_by_name: string;
+    ordered_at: string | null;
+    notes: string | null;
+    has_final_result: boolean;
+    items: Array<{
+        id: string;
+        test_code: string;
+        test_name: string;
+        status: string;
+        result_status: string | null;
+        result: {
+            status: string;
+            result_text: string | null;
+            result_numeric: number | null;
+            result_unit: string | null;
+            qualitative_flag: string | null;
+            validator_name: string | null;
+            version_count: number;
+        } | null;
+    }>;
+}
+
 interface VisitRmeProps {
     visit: {
         id: string;
@@ -139,11 +176,15 @@ interface VisitRmeProps {
     practitioners: Array<{ id: string; name: string; practitioner_type: string }>;
     prescriptions: PrescriptionSummary[];
     medicines: MedicineOption[];
+    labOrders?: LabOrderSummary[];
+    labTests?: LabTestOption[];
     permissions: {
         canCreate: boolean;
         canSign: boolean;
         canAmend: boolean;
         canPrescribe: boolean;
+        canOrderLab?: boolean;
+        canViewLab?: boolean;
     };
 }
 
@@ -187,6 +228,8 @@ export default function VisitRme({
     practitioners,
     prescriptions,
     medicines,
+    labOrders = [],
+    labTests = [],
     permissions,
 }: VisitRmeProps) {
     const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
@@ -262,6 +305,18 @@ export default function VisitRme({
                   },
               ]
             : [],
+    });
+
+    const labForm = useForm<{
+        visit_id: string;
+        priority: 'routine' | 'urgent';
+        notes: string;
+        test_ids: string[];
+    }>({
+        visit_id: visit.id,
+        priority: 'routine',
+        notes: '',
+        test_ids: [],
     });
 
     useEffect(() => {
@@ -359,6 +414,24 @@ export default function VisitRme({
             preserveScroll: true,
             onSuccess: () => {
                 rxForm.setData('notes', '');
+            },
+        });
+    };
+
+    const toggleLabTest = (testId: string) => {
+        const exists = labForm.data.test_ids.includes(testId);
+        labForm.setData(
+            'test_ids',
+            exists ? labForm.data.test_ids.filter((id) => id !== testId) : [...labForm.data.test_ids, testId],
+        );
+    };
+
+    const submitLabOrder: FormEventHandler = (event) => {
+        event.preventDefault();
+        labForm.post(route('lab.orders.store'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                labForm.setData({ visit_id: visit.id, priority: 'routine', notes: '', test_ids: [] });
             },
         });
     };
@@ -1082,6 +1155,119 @@ export default function VisitRme({
 
                                         <Button type="submit" variant="secondary" disabled={rxForm.processing}>
                                             Kirim Resep ke Farmasi
+                                        </Button>
+                                    </>
+                                )}
+                            </form>
+                        )}
+                    </section>
+
+                    {/* Laboratory Order & Results Panel */}
+                    <section className="space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-5 sm:p-6">
+                        <h2 className="text-lg font-bold text-[#162220]">Order &amp; Hasil Laboratorium</h2>
+
+                        {labOrders.length === 0 ? (
+                            <p className="text-[14px] text-[#465753]">Belum ada order laboratorium untuk kunjungan ini.</p>
+                        ) : (
+                            <div className="space-y-3">
+                                {labOrders.map((order) => (
+                                    <div key={order.id} className="space-y-2 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] p-3.5 text-[14px]">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <p className="tabular-nums font-bold text-[#162220]">{order.order_number}</p>
+                                                {order.priority === 'urgent' && <StatusTag tone="warning">Urgent</StatusTag>}
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <StatusTag tone={order.status === 'validated' ? 'success' : order.status === 'cancelled' || order.status === 'rejected' ? 'danger' : 'teal'}>
+                                                    {order.status}
+                                                </StatusTag>
+                                                {order.has_final_result && permissions.canViewLab && (
+                                                    <Button asChild variant="outline" size="sm">
+                                                        <Link href={route('lab.orders.print', order.id)}>Cetak Hasil Lab</Link>
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <ul className="space-y-1.5 text-[#162220]">
+                                            {order.items.map((item) => (
+                                                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span>{item.test_name}</span>
+                                                    {item.result ? (
+                                                        <span className="tabular-nums font-semibold text-[#145336]">
+                                                            {item.result.result_numeric !== null
+                                                                ? `${item.result.result_numeric} ${item.result.result_unit ?? ''}`
+                                                                : item.result.result_text ?? '-'}
+                                                            {item.result.version_count > 0 ? ' (Terkoreksi)' : ''}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-[13px] text-[#465753]">
+                                                            {item.result_status === 'draft' ? 'Menunggu validasi' : item.status}
+                                                        </span>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {permissions.canOrderLab && (
+                            <form onSubmit={submitLabOrder} className="space-y-3 border-t border-[#D5DFDC] pt-4">
+                                <h3 className="text-[15px] font-semibold text-[#162220]">Buat Order Laboratorium</h3>
+                                {labTests.length === 0 ? (
+                                    <p className="text-[14px] text-[#465753]">Master pemeriksaan laboratorium belum tersedia.</p>
+                                ) : (
+                                    <>
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                            {labTests.map((test) => {
+                                                const checked = labForm.data.test_ids.includes(test.id);
+                                                return (
+                                                    <label
+                                                        key={test.id}
+                                                        className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] px-3 py-2 text-[14px]"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={() => toggleLabTest(test.id)}
+                                                            className="h-4 w-4 accent-[#0F5C58]"
+                                                        />
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block font-medium text-[#162220]">{test.name}</span>
+                                                            <span className="tabular-nums text-[12px] text-[#465753]">
+                                                                Rp {test.default_price.toLocaleString('id-ID')}
+                                                            </span>
+                                                        </span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                        {labForm.errors.test_ids && <p className="text-[13px] text-[#912018]">{labForm.errors.test_ids}</p>}
+                                        <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+                                            <div className="space-y-1">
+                                                <Label htmlFor="lab-priority">Prioritas</Label>
+                                                <select
+                                                    id="lab-priority"
+                                                    value={labForm.data.priority}
+                                                    onChange={(e) => labForm.setData('priority', e.target.value as 'routine' | 'urgent')}
+                                                    className="flex h-12 w-full rounded-[8px] border border-[#9FB2AE] bg-white px-3 text-base text-[#162220]"
+                                                >
+                                                    <option value="routine">Rutin</option>
+                                                    <option value="urgent">Urgent</option>
+                                                </select>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="lab-notes">Indikasi / Catatan (Opsional)</Label>
+                                                <Input
+                                                    id="lab-notes"
+                                                    value={labForm.data.notes}
+                                                    onChange={(e) => labForm.setData('notes', e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                        <Button type="submit" variant="secondary" disabled={labForm.processing || labForm.data.test_ids.length === 0}>
+                                            Kirim Order Laboratorium
                                         </Button>
                                     </>
                                 )}

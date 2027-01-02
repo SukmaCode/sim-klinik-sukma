@@ -58,6 +58,16 @@ interface VisitSummary {
     registered_at: string;
 }
 
+interface DocumentItem {
+    id: string;
+    document_type: string;
+    original_filename: string;
+    file_size_bytes: number;
+    notes: string | null;
+    uploader_name: string;
+    uploaded_at: string | null;
+}
+
 interface MergeCandidate {
     id: string;
     patient_number: string;
@@ -70,6 +80,7 @@ interface PatientDetailProps {
     contacts: ContactItem[];
     allergies: AllergyItem[];
     visits: VisitSummary[];
+    documents?: DocumentItem[];
     mergeCandidates: MergeCandidate[];
     canUpdate: boolean;
     canMerge: boolean;
@@ -89,7 +100,7 @@ const SEVERITY_LABELS: Record<string, string> = {
     unknown: 'Belum Diketahui',
 };
 
-export default function PatientDetail({ patient, contacts, allergies, visits, mergeCandidates, canUpdate, canMerge }: PatientDetailProps) {
+export default function PatientDetail({ patient, contacts, allergies, visits, documents = [], mergeCandidates, canUpdate, canMerge }: PatientDetailProps) {
     const [mergeOpen, setMergeOpen] = useState(false);
 
     const activeAllergies = allergies.filter((item) => item.is_active);
@@ -123,6 +134,12 @@ export default function PatientDetail({ patient, contacts, allergies, visits, me
     const mergeForm = useForm({
         target_patient_id: mergeCandidates[0]?.id ?? '',
         reason: '',
+    });
+
+    const docForm = useForm<{ document_type: string; file: File | null; notes: string }>({
+        document_type: 'ktp',
+        file: null,
+        notes: '',
     });
 
     useEffect(() => {
@@ -164,6 +181,15 @@ export default function PatientDetail({ patient, contacts, allergies, visits, me
         event.preventDefault();
         mergeForm.post(route('patients.merge', patient.id), {
             preserveScroll: true,
+        });
+    };
+
+    const submitDoc: FormEventHandler = (event) => {
+        event.preventDefault();
+        docForm.post(route('patients.documents.store', patient.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => docForm.reset('file', 'notes'),
         });
     };
 
@@ -488,6 +514,81 @@ export default function PatientDetail({ patient, contacts, allergies, visits, me
                                 </div>
                                 <Button type="submit" variant="secondary" className="w-full" disabled={contactForm.processing}>
                                     Simpan Kontak
+                                </Button>
+                            </form>
+                        )}
+                    </section>
+
+                    <section className="space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-5 sm:p-6">
+                        <h2 className="text-lg font-bold text-[#162220]">Berkas Digital Pasien ({documents.length})</h2>
+                        {documents.length === 0 ? (
+                            <p className="text-[15px] text-[#465753]">Belum ada dokumen terunggah untuk pasien ini.</p>
+                        ) : (
+                            <div className="space-y-2.5">
+                                {documents.map((doc) => (
+                                    <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] p-3 text-[14px]">
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold text-[#162220]">{doc.original_filename}</p>
+                                            <p className="tabular-nums text-[12px] text-[#465753]">
+                                                {doc.document_type} | {Math.max(1, Math.round(doc.file_size_bytes / 1024))} KB | {doc.uploader_name}
+                                            </p>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <Button asChild size="sm" variant="outline">
+                                                <a href={route('patients.documents.download', [patient.id, doc.id])}>Unduh</a>
+                                            </Button>
+                                            {canUpdate && patient.status !== 'merged' && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="destructive"
+                                                    onClick={() =>
+                                                        router.delete(route('patients.documents.destroy', [patient.id, doc.id]), {
+                                                            preserveScroll: true,
+                                                        })
+                                                    }
+                                                >
+                                                    Hapus
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {canUpdate && patient.status !== 'merged' && (
+                            <form onSubmit={submitDoc} className="space-y-3 border-t border-[#D5DFDC] pt-4">
+                                <h3 className="text-[15px] font-semibold text-[#162220]">Unggah Berkas (PDF / JPG / PNG, maks 5 MB)</h3>
+                                <div className="space-y-1">
+                                    <Label htmlFor="doc-type">Jenis Dokumen</Label>
+                                    <select
+                                        id="doc-type"
+                                        value={docForm.data.document_type}
+                                        onChange={(e) => docForm.setData('document_type', e.target.value)}
+                                        className="flex h-12 w-full rounded-[8px] border border-[#9FB2AE] bg-white px-3 text-base text-[#162220]"
+                                    >
+                                        <option value="ktp">KTP / Identitas</option>
+                                        <option value="bpjs">Kartu BPJS / Asuransi</option>
+                                        <option value="referral">Surat Rujukan</option>
+                                        <option value="lab_external">Hasil Lab Eksternal</option>
+                                        <option value="other">Lainnya</option>
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="doc-file">Pilih Berkas</Label>
+                                    <input
+                                        id="doc-file"
+                                        type="file"
+                                        accept=".pdf,.jpg,.jpeg,.png"
+                                        onChange={(e) => docForm.setData('file', e.target.files?.[0] ?? null)}
+                                        className="block w-full rounded-[8px] border border-[#9FB2AE] bg-white px-3 py-2.5 text-[14px] text-[#162220]"
+                                        required
+                                    />
+                                    {docForm.errors.file && <p className="text-[13px] text-[#912018]">{docForm.errors.file}</p>}
+                                </div>
+                                <Button type="submit" variant="secondary" className="w-full" disabled={docForm.processing || !docForm.data.file}>
+                                    Unggah ke Penyimpanan Privat
                                 </Button>
                             </form>
                         )}

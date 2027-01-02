@@ -10,6 +10,10 @@ Route::middleware('auth')->group(function () {
             ->middleware('permission:visits.view')
             ->name('index');
 
+        Route::get('/display', [VisitQueueController::class, 'display'])
+            ->middleware('permission:visits.view')
+            ->name('display');
+
         Route::post('/', [VisitQueueController::class, 'store'])
             ->middleware('permission:visits.create')
             ->name('store');

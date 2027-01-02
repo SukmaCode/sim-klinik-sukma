@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Billing\Models\Invoice;
 use App\Modules\Billing\Models\InvoiceItem;
+use App\Modules\Laboratory\Contracts\LaboratoryBillingQuery;
 use App\Modules\Pharmacy\Contracts\PharmacyBillingQuery;
 use App\Modules\Visit\Contracts\VisitGateway;
 use App\Modules\Visit\Models\Visit;
@@ -19,6 +20,7 @@ class InvoiceService
     public function __construct(
         private readonly VisitGateway $visitGateway,
         private readonly PharmacyBillingQuery $pharmacyBillingQuery,
+        private readonly LaboratoryBillingQuery $laboratoryBillingQuery,
         private readonly NumberGenerator $numberGenerator,
         private readonly AuditLogger $auditLogger,
     ) {}
@@ -96,6 +98,31 @@ class InvoiceService
                     'description_snapshot' => $med['description'],
                     'quantity' => $qty,
                     'unit_name_snapshot' => $med['unit_name'],
+                    'unit_price' => $unitPrice,
+                    'discount_amount' => 0,
+                    'tax_amount' => 0,
+                    'line_total' => $lineTotal,
+                ];
+            }
+
+            foreach ($this->laboratoryBillingQuery->billableLabItemsForVisit($actor->clinic_id, $visit->id) as $lab) {
+                $key = "lab_order_items:{$lab['id']}";
+                if (isset($alreadyInvoiced[$key])) {
+                    continue;
+                }
+
+                $unitPrice = round((float) $lab['unit_price'], 0);
+                $lineTotal = max(0, $unitPrice);
+
+                $newItems[] = [
+                    'item_type' => 'lab',
+                    'source_type' => 'lab_order_items',
+                    'source_id' => $lab['id'],
+                    'service_id' => null,
+                    'item_code_snapshot' => $lab['item_code'],
+                    'description_snapshot' => $lab['description'],
+                    'quantity' => 1.0,
+                    'unit_name_snapshot' => $lab['unit_name'],
                     'unit_price' => $unitPrice,
                     'discount_amount' => 0,
                     'tax_amount' => 0,

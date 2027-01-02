@@ -5,6 +5,7 @@ namespace App\Modules\Clinic\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Clinic;
 use App\Models\User;
+use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinic\Http\Requests\StorePractitionerRequest;
 use App\Modules\Clinic\Http\Requests\StoreServiceRequest;
 use App\Modules\Clinic\Http\Requests\UpdateClinicProfileRequest;
@@ -14,6 +15,8 @@ use App\Modules\Clinic\Services\ClinicMasterService;
 use App\Modules\Clinic\Services\HealthCheckService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,6 +25,7 @@ class ClinicSettingsController extends Controller
     public function __construct(
         private readonly ClinicMasterService $masterService,
         private readonly HealthCheckService $healthCheckService,
+        private readonly AuditLogger $auditLogger,
     ) {}
 
     public function index(Request $request): Response
@@ -71,6 +75,20 @@ class ClinicSettingsController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'username']);
 
+        $paymentMethods = DB::table('payment_methods')
+            ->where('clinic_id', $clinicId)
+            ->orderBy('code')
+            ->get(['id', 'code', 'name', 'method_type', 'requires_gateway', 'is_active'])
+            ->map(fn ($row): array => [
+                'id' => $row->id,
+                'code' => $row->code,
+                'name' => $row->name,
+                'method_type' => $row->method_type,
+                'requires_gateway' => (bool) $row->requires_gateway,
+                'is_active' => (bool) $row->is_active,
+            ])
+            ->values();
+
         return Inertia::render('Clinic::SettingsIndex', [
             'clinicProfile' => [
                 'id' => $clinic->id,
@@ -86,6 +104,7 @@ class ClinicSettingsController extends Controller
             'services' => $services,
             'practitioners' => $practitioners,
             'availableUsers' => $availableUsers,
+            'paymentMethods' => $paymentMethods,
             'healthLogs' => $this->healthCheckService->latestLogs($clinicId, 12),
         ]);
     }
@@ -137,5 +156,47 @@ class ClinicSettingsController extends Controller
 
         return redirect()->route('clinic.settings.index', ['tab' => 'health'])
             ->with('success', 'Pemeriksaan kesehatan server lokal selesai dan dicatat ke log.');
+    }
+
+    public function togglePaymentMethod(Request $request, string $paymentMethod): RedirectResponse
+    {
+        $user = $request->user();
+        $method = DB::table('payment_methods')
+            ->where('clinic_id', $user->clinic_id)
+            ->where('id', $paymentMethod)
+            ->first();
+
+        if (! $method) {
+            abort(404, 'Metode pembayaran tidak ditemukan.');
+        }
+
+        if ($method->code === 'CASH' && (bool) $method->is_active) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Metode pembayaran Tunai wajib tetap aktif sebagai cadangan mode offline.',
+            ]);
+        }
+
+        $nextActive = ! (bool) $method->is_active;
+
+        DB::table('payment_methods')
+            ->where('id', $method->id)
+            ->update(['is_active' => $nextActive]);
+
+        $this->auditLogger->logActivity(
+            clinicId: $user->clinic_id,
+            actorUserId: $user->id,
+            module: 'clinic',
+            action: 'payment_method.toggled',
+            recordType: 'payment_methods',
+            recordId: $method->id,
+            oldValues: ['code' => $method->code, 'is_active' => (bool) $method->is_active],
+            newValues: ['code' => $method->code, 'is_active' => $nextActive],
+            request: $request,
+        );
+
+        $statusLabel = $nextActive ? 'diaktifkan' : 'dinonaktifkan';
+
+        return redirect()->route('clinic.settings.index')
+            ->with('success', "Metode pembayaran {$method->name} berhasil {$statusLabel}.");
     }
 }

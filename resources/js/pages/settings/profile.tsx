@@ -33,6 +33,9 @@ export default function Profile() {
                     <Button variant="outline" asChild>
                         <Link href={route('password.edit')}>Ubah Kata Sandi</Link>
                     </Button>
+                    <Button variant="outline" asChild>
+                        <Link href={route('mfa.edit')}>Keamanan MFA</Link>
+                    </Button>
                 </div>
 
                 {recentlySuccessful && <AlertBanner tone="success">Profil akun berhasil diperbarui.</AlertBanner>}

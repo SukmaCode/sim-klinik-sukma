@@ -34,11 +34,21 @@ class EnsurePermission
             abort(403, 'Akun Anda sedang dinonaktifkan.');
         }
 
-        if (! $user->hasPermission($permission)) {
+        $allowed = array_values(array_filter(array_map('trim', explode('|', $permission))));
+        $granted = false;
+        foreach ($allowed as $perm) {
+            if ($user->hasPermission($perm)) {
+                $granted = true;
+                break;
+            }
+        }
+
+        if (! $granted) {
+            $primary = $allowed[0] ?? $permission;
             $this->auditLogger->logAccess(
                 clinicId: $user->clinic_id,
                 userId: $user->id,
-                module: strtok($permission, '.') ?: 'system',
+                module: strtok($primary, '.') ?: 'system',
                 action: $permission,
                 granted: false,
                 denialReason: 'Peran tidak memiliki izin yang diperlukan.',

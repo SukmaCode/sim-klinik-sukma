@@ -4,6 +4,7 @@ namespace App\Modules\Visit\Services;
 
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Visit\Events\QueueUpdated;
 use App\Modules\Visit\Models\QueueCall;
 use App\Modules\Visit\Models\QueueEntry;
 use App\Modules\Visit\Models\Visit;
@@ -29,7 +30,7 @@ class QueueService
             abort(403, 'Antrean berada di luar cakupan klinik Anda.');
         }
 
-        return DB::transaction(function () use ($actor, $entry, $action, $notes, $priorityLevel, $request): QueueEntry {
+        $updated = DB::transaction(function () use ($actor, $entry, $action, $notes, $priorityLevel, $request): QueueEntry {
             /** @var QueueEntry $locked */
             $locked = QueueEntry::query()->lockForUpdate()->findOrFail($entry->id);
             $previousStatus = $locked->status;
@@ -121,5 +122,26 @@ class QueueService
 
             return $locked;
         });
+
+        try {
+            $queueTypeName = (string) (DB::table('queue_types')->where('id', $updated->queue_type_id)->value('name') ?? 'Poli');
+            $patientName = DB::table('visits')
+                ->join('patients', 'patients.id', '=', 'visits.patient_id')
+                ->where('visits.id', $updated->visit_id)
+                ->value('patients.full_name');
+
+            event(new QueueUpdated(
+                clinicId: $updated->clinic_id,
+                displayNumber: $updated->display_number,
+                queueTypeName: $queueTypeName,
+                status: $updated->status,
+                patientInitials: QueueUpdated::initialsFromName($patientName),
+                calledAt: $updated->called_at?->toIso8601String(),
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $updated;
     }
 }

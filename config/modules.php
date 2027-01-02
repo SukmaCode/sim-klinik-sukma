@@ -61,16 +61,22 @@ return [
             'provider' => App\Modules\Billing\Providers\BillingServiceProvider::class,
         ],
         'Laboratory' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-2',
             'phase' => 2,
             'provider' => App\Modules\Laboratory\Providers\LaboratoryServiceProvider::class,
         ],
         'Reporting' => [
-            'enabled' => false,
+            'enabled' => true,
             'owner' => 'dev-2',
             'phase' => 2,
             'provider' => App\Modules\Reporting\Providers\ReportingServiceProvider::class,
+        ],
+        'Integration' => [
+            'enabled' => true,
+            'owner' => 'dev-2',
+            'phase' => 3,
+            'provider' => App\Modules\Integration\Providers\IntegrationServiceProvider::class,
         ],
     ],
 ];

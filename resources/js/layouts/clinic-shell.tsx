@@ -5,9 +5,12 @@ import { cn } from '@/lib/utils';
 import { type MenuItem, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    BarChart3,
     Building2,
     Calendar,
     ClipboardList,
+    FileText,
+    FlaskConical,
     Home,
     LogOut,
     Menu,
@@ -15,9 +18,11 @@ import {
     Receipt,
     Server,
     Settings,
+    ShieldCheck,
     Stethoscope,
     UserRound,
     Users,
+    Wallet,
     X,
 } from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
@@ -47,6 +52,16 @@ function renderMenuIcon(icon: string, className: string) {
             return <Pill className={className} aria-hidden="true" />;
         case 'receipt':
             return <Receipt className={className} aria-hidden="true" />;
+        case 'flask-conical':
+            return <FlaskConical className={className} aria-hidden="true" />;
+        case 'bar-chart-3':
+            return <BarChart3 className={className} aria-hidden="true" />;
+        case 'shield-check':
+            return <ShieldCheck className={className} aria-hidden="true" />;
+        case 'file-text':
+            return <FileText className={className} aria-hidden="true" />;
+        case 'wallet':
+            return <Wallet className={className} aria-hidden="true" />;
         case 'users':
             return <Users className={className} aria-hidden="true" />;
         case 'settings':
@@ -119,11 +134,11 @@ export default function ClinicShell({ title, subtitle, actions, children }: Clin
                 <div className="border-b border-[#D5DFDC] px-5 py-5">
                     <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-[#D5DFDC] bg-[#E7F1EF] text-xs font-bold text-[#0F5C58]">
-                            [LOGO]
+                            [logo]
                         </div>
                         <div className="min-w-0">
-                            <p className="truncate text-[15px] leading-tight font-bold text-[#162220]">{clinic.name}</p>
-                            <p className="truncate text-[13px] leading-tight text-[#465753]">SIM Klinik Lokal</p>
+                            <p className="truncate text-sm leading-tight font-bold text-[#162220]">{clinic.name}</p>
+                            <p className="truncate text-xs leading-tight text-[#465753]">SIM Klinik Lokal</p>
                         </div>
                     </div>
                 </div>
@@ -143,8 +158,8 @@ export default function ClinicShell({ title, subtitle, actions, children }: Clin
                                         : 'text-[#162220] hover:bg-[#F1F5F3]',
                                 )}
                             >
-                                {renderMenuIcon(item.icon, cn('size-5 shrink-0 stroke-[2]', active ? 'text-[#0F5C58]' : 'text-[#465753]'))}
-                                <span className="truncate">{item.label}</span>
+                                {renderMenuIcon(item.icon, cn('size-4 shrink-0 stroke-[2]', active ? 'text-[#0F5C58]' : 'text-[#465753]'))}
+                                <span className="truncate text-sm">{item.label}</span>
                             </Link>
                         );
                     })}
@@ -152,31 +167,34 @@ export default function ClinicShell({ title, subtitle, actions, children }: Clin
 
                 <div className="space-y-4 border-t border-[#D5DFDC] px-4 py-4">
                     <div className="space-y-1.5 text-[13px]">
-                        <div className="flex items-center gap-2 font-semibold text-[#162220]">
+                        <div className="flex items-center gap-2 font-semibold text-[#162220] text-xs">
                             <span
-                                className={cn('inline-block h-2.5 w-2.5 shrink-0 rounded-full', localHealthy ? 'bg-[#1B6B46]' : 'bg-[#C25E28]')}
+                                className={cn('inline-block h-2.5 w-2.5 shrink-0 rounded-full', localHealthy ? ' server-on' : 'server-off')}
                                 aria-hidden="true"
                             />
                             <span>Server Lokal: {systemStatus.localServer.label}</span>
                         </div>
-                        <p className="pl-[18px] text-[#465753]">Sinkronisasi Cloud: {systemStatus.cloudSync.label}</p>
+                        <p className="pl-[18px] text-[#465753] text-xs">Sinkronisasi Cloud: {systemStatus.cloudSync.label}</p>
                     </div>
 
                     {auth.user && (
-                        <div className="flex items-center gap-3 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] p-2.5">
+                        <Link
+                            href={route('profile.edit')}
+                            className="flex items-center gap-3 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] p-2.5 transition-colors hover:bg-[#E7F1EF]"
+                        >
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7F1EF] text-sm font-bold text-[#0F5C58]">
                                 {getInitials(auth.user.name)}
                             </div>
                             <div className="min-w-0 flex-1">
-                                <p className="truncate text-[14px] font-semibold text-[#162220]">{auth.user.name}</p>
-                                <p className="truncate text-[13px] text-[#465753]">{auth.user.role?.name ?? 'Tanpa Peran'}</p>
+                                <p className="truncate text-sm font-semibold text-[#162220]">{auth.user.name}</p>
+                                <p className="truncate text-xs text-[#465753]">{auth.user.role?.name ?? 'Tanpa Peran'}</p>
                             </div>
-                        </div>
+                        </Link>
                     )}
 
                     <Button type="button" variant="outline" className="w-full justify-start" onClick={handleLogout}>
                         <LogOut className="size-4 stroke-[2]" aria-hidden="true" />
-                        <span>Keluar</span>
+                        <span className='text-sm'>Keluar</span>
                     </Button>
                 </div>
             </aside>
@@ -253,10 +271,14 @@ export default function ClinicShell({ title, subtitle, actions, children }: Clin
                                 <p>Sinkronisasi Cloud: {systemStatus.cloudSync.label}</p>
                             </div>
                             {auth.user && (
-                                <div className="rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] px-3 py-2.5 text-[14px]">
+                                <Link
+                                    href={route('profile.edit')}
+                                    onClick={() => setMenuOpen(false)}
+                                    className="block rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] px-3 py-2.5 text-[14px] hover:bg-[#E7F1EF]"
+                                >
                                     <p className="font-semibold text-[#162220]">{auth.user.name}</p>
-                                    <p className="text-[#465753]">{auth.user.role?.name ?? 'Tanpa Peran'}</p>
-                                </div>
+                                    <p className="text-[#465753]">{auth.user.role?.name ?? 'Tanpa Peran'} (Profil &amp; MFA)</p>
+                                </Link>
                             )}
                             <Button type="button" variant="outline" className="w-full justify-center" onClick={handleLogout}>
                                 <LogOut className="size-4 stroke-[2]" aria-hidden="true" />
@@ -272,8 +294,8 @@ export default function ClinicShell({ title, subtitle, actions, children }: Clin
                 <div className="mx-auto w-full max-w-[1280px] space-y-6">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                            <h1 className="text-[22px] leading-tight font-bold text-[#162220] sm:text-[26px]">{title}</h1>
-                            {subtitle && <p className="mt-1 text-[15px] text-[#465753]">{subtitle}</p>}
+                            <h1 className="text-xl leading-tight font-bold text-[#162220] ">{title}</h1>
+                            {subtitle && <p className="mt-1 text-sm text-[#465753]">{subtitle}</p>}
                         </div>
                         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
                     </div>

@@ -50,6 +50,7 @@ class UserManagementController extends Controller
                     'email' => $user->email,
                     'phone' => $user->phone,
                     'status' => $user->status,
+                    'mfa_enabled' => (bool) $user->mfa_enabled,
                     'last_login_at' => $user->last_login_at?->toIso8601String(),
                     'role' => $role ? [
                         'id' => $role->id,
@@ -123,5 +124,25 @@ class UserManagementController extends Controller
             : 'Akun pengguna dinonaktifkan tanpa menghapus riwayat aktivitas.';
 
         return redirect()->route('auth.users.index')->with('success', $message);
+    }
+
+    public function resetMfa(Request $request, User $user): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'reason.required' => 'Alasan reset MFA wajib diisi untuk keperluan audit.',
+            'reason.min' => 'Alasan reset MFA minimal 5 karakter.',
+        ]);
+
+        $this->userManagementService->resetMfa(
+            actor: $request->user(),
+            target: $user,
+            reason: (string) $validated['reason'],
+            request: $request,
+        );
+
+        return redirect()->route('auth.users.index')
+            ->with('success', "MFA untuk akun {$user->name} berhasil direset.");
     }
 }

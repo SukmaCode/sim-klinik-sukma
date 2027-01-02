@@ -235,6 +235,12 @@ class DispensingService
                     ->whereIn('status', ['created', 'queued', 'processing', 'partially_dispensed'])
                     ->exists();
 
+                $hasPendingLab = DB::table('lab_orders')
+                    ->where('clinic_id', $actor->clinic_id)
+                    ->where('visit_id', $lockedRx->visit_id)
+                    ->whereIn('status', ['ordered', 'sample_collected', 'processing', 'needs_recollection'])
+                    ->exists();
+
                 $hasSignedDoctorNote = DB::table('medical_records')
                     ->where('clinic_id', $actor->clinic_id)
                     ->where('visit_id', $lockedRx->visit_id)
@@ -243,13 +249,13 @@ class DispensingService
                     ->exists();
 
                 $visitStatus = DB::table('visits')->where('id', $lockedRx->visit_id)->value('status');
-                if (! $hasOtherPending && $hasSignedDoctorNote && $visitStatus === 'follow_up_required') {
+                if (! $hasOtherPending && ! $hasPendingLab && $hasSignedDoctorNote && $visitStatus === 'follow_up_required') {
                     $this->visitGateway->transitionStatus(
                         $actor->clinic_id,
                         $lockedRx->visit_id,
                         'ready_to_close',
                         $actor,
-                        'Seluruh resep obat telah diserahkan oleh farmasi',
+                        'Seluruh resep obat dan pemeriksaan laboratorium telah tuntas',
                     );
                 }
             }
@@ -269,6 +275,116 @@ class DispensingService
             );
 
             return $dispensing;
+        });
+    }
+
+    public function cancelDispensing(User $actor, Dispensing $dispensing, string $reason, ?Request $request = null): Dispensing
+    {
+        if ($dispensing->clinic_id !== $actor->clinic_id) {
+            abort(403, 'Penyerahan obat berada di luar cakupan klinik Anda.');
+        }
+
+        return DB::transaction(function () use ($actor, $dispensing, $reason, $request): Dispensing {
+            $lockedDispensing = Dispensing::query()->whereKey($dispensing->id)->lockForUpdate()->firstOrFail();
+            if ($lockedDispensing->status === 'cancelled') {
+                throw ValidationException::withMessages(['dispensing' => 'Penyerahan obat ini sudah dibatalkan sebelumnya.']);
+            }
+
+            $items = DispensingItem::query()->where('dispensing_id', $lockedDispensing->id)->get();
+            $itemIds = $items->pluck('id')->all();
+
+            if (count($itemIds) > 0) {
+                $paidInvoiced = DB::table('invoice_items')
+                    ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+                    ->where('invoice_items.source_type', 'dispensing_items')
+                    ->whereIn('invoice_items.source_id', $itemIds)
+                    ->whereIn('invoices.status', ['paid', 'partially_paid'])
+                    ->exists();
+
+                if ($paidInvoiced) {
+                    throw ValidationException::withMessages([
+                        'dispensing' => 'Penyerahan obat tidak dapat dibatalkan karena sudah masuk pada tagihan yang telah dibayar.',
+                    ]);
+                }
+            }
+
+            $lockedRx = Prescription::query()->whereKey($lockedDispensing->prescription_id)->lockForUpdate()->firstOrFail();
+            $batchIds = $items->pluck('medicine_batch_id')->unique()->sort()->values()->all();
+            $batches = MedicineBatch::query()
+                ->where('clinic_id', $actor->clinic_id)
+                ->whereIn('id', $batchIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $rxItemIds = $items->pluck('prescription_item_id')->unique()->values()->all();
+            $rxItems = PrescriptionItem::query()
+                ->whereIn('id', $rxItemIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            foreach ($items as $item) {
+                /** @var MedicineBatch|null $batch */
+                $batch = $batches->get($item->medicine_batch_id);
+                if ($batch) {
+                    $after = round($batch->on_hand_quantity + $item->quantity_dispensed, 3);
+                    $batch->forceFill([
+                        'on_hand_quantity' => $after,
+                        'status' => $batch->status === 'depleted' ? 'available' : $batch->status,
+                    ])->save();
+
+                    StockMovement::query()->create([
+                        'clinic_id' => $actor->clinic_id,
+                        'medicine_id' => $item->medicine_id,
+                        'medicine_batch_id' => $batch->id,
+                        'movement_type' => 'return_in',
+                        'quantity_delta' => $item->quantity_dispensed,
+                        'quantity_after' => $after,
+                        'source_type' => 'dispensings',
+                        'source_id' => $lockedDispensing->id,
+                        'reason' => "Batal penyerahan {$lockedDispensing->dispensing_number}: {$reason}",
+                        'performed_by' => $actor->id,
+                        'occurred_at' => now(),
+                    ]);
+                }
+
+                /** @var PrescriptionItem|null $rxItem */
+                $rxItem = $rxItems->get($item->prescription_item_id);
+                if ($rxItem) {
+                    $newQty = max(0, round($rxItem->quantity_dispensed - $item->quantity_dispensed, 3));
+                    $rxItem->forceFill([
+                        'quantity_dispensed' => $newQty,
+                        'status' => $newQty <= 0 ? 'pending' : 'partially_dispensed',
+                    ])->save();
+                }
+            }
+
+            $freshItems = PrescriptionItem::query()->where('prescription_id', $lockedRx->id)->get();
+            $anyDispensed = $freshItems->contains(fn (PrescriptionItem $i): bool => $i->quantity_dispensed > 0);
+            $lockedRx->forceFill(['status' => $anyDispensed ? 'partially_dispensed' : 'queued'])->save();
+
+            $lockedDispensing->forceFill([
+                'status' => 'cancelled',
+                'cancelled_by' => $actor->id,
+                'cancelled_at' => now(),
+                'cancellation_reason' => $reason,
+            ])->save();
+
+            $this->auditLogger->logActivity(
+                clinicId: $actor->clinic_id,
+                actorUserId: $actor->id,
+                module: 'pharmacy',
+                action: 'dispensing.cancelled',
+                recordType: 'dispensings',
+                recordId: $lockedDispensing->id,
+                newValues: ['dispensing_number' => $lockedDispensing->dispensing_number, 'status' => 'cancelled'],
+                reason: $reason,
+                request: $request,
+            );
+
+            return $lockedDispensing;
         });
     }
 }

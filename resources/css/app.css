@@ -32,23 +32,23 @@
 @theme {
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-    --color-canvas: #F8F9F7;
-    --color-surface: #FFFFFF;
-    --color-border-crisp: #D5DFDC;
-    --color-border-input: #9FB2AE;
+    --color-canvas: #f8f9f7;
+    --color-surface: #ffffff;
+    --color-border-crisp: #d5dfdc;
+    --color-border-input: #9fb2ae;
     --color-ink: #162220;
     --color-ink-muted: #465753;
-    --color-teal: #0F5C58;
-    --color-teal-hover: #0B4946;
-    --color-sage: #E7F1EF;
-    --color-terracotta: #C25E28;
-    --color-terracotta-surface: #FDF3EC;
-    --color-terracotta-ink: #8C3F16;
-    --color-success: #1B6B46;
-    --color-success-surface: #ECFDF3;
-    --color-danger: #B42318;
+    --color-teal: #0f5c58;
+    --color-teal-hover: #0b4946;
+    --color-sage: #e7f1ef;
+    --color-terracotta: #c25e28;
+    --color-terracotta-surface: #fdf3ec;
+    --color-terracotta-ink: #8c3f16;
+    --color-success: #1b6b46;
+    --color-success-surface: #ecfdf3;
+    --color-danger: #b42318;
     --color-danger-ink: #912018;
-    --color-danger-surface: #FEF3F2;
+    --color-danger-surface: #fef3f2;
 
     --radius-lg: 12px;
     --radius-md: 8px;
@@ -76,25 +76,25 @@
 }
 
 :root {
-    --background: #F8F9F7;
+    --background: #f8f9f7;
     --foreground: #162220;
-    --card: #FFFFFF;
+    --card: #ffffff;
     --card-foreground: #162220;
-    --popover: #FFFFFF;
+    --popover: #ffffff;
     --popover-foreground: #162220;
-    --primary: #0F5C58;
-    --primary-foreground: #FFFFFF;
-    --secondary: #E7F1EF;
+    --primary: #0f5c58;
+    --primary-foreground: #ffffff;
+    --secondary: #e7f1ef;
     --secondary-foreground: #162220;
-    --muted: #EFF4F2;
+    --muted: #eff4f2;
     --muted-foreground: #465753;
-    --accent: #E7F1EF;
-    --accent-foreground: #0F5C58;
-    --destructive: #B42318;
-    --destructive-foreground: #FFFFFF;
-    --border: #D5DFDC;
-    --input: #9FB2AE;
-    --ring: #0F5C58;
+    --accent: #e7f1ef;
+    --accent-foreground: #0f5c58;
+    --destructive: #b42318;
+    --destructive-foreground: #ffffff;
+    --border: #d5dfdc;
+    --input: #9fb2ae;
+    --ring: #0f5c58;
     --radius: 0.5rem;
 }
 
@@ -104,16 +104,22 @@
     ::before,
     ::backdrop,
     ::file-selector-button {
-        border-color: #D5DFDC;
+        border-color: #d5dfdc;
     }
 
     html {
-        font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-family:
+            'Plus Jakarta Sans',
+            ui-sans-serif,
+            system-ui,
+            -apple-system,
+            'Segoe UI',
+            sans-serif;
         color-scheme: light;
     }
 
     body {
-        background-color: #F8F9F7;
+        background-color: #f8f9f7;
         color: #162220;
         font-size: 16px;
         line-height: 1.5;
@@ -121,11 +127,41 @@
     }
 
     :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-        outline: 2px solid #0F5C58;
+        outline: 2px solid #0f5c58;
         outline-offset: 2px;
     }
 }
 
 .tabular-nums {
     font-variant-numeric: tabular-nums;
+}
+
+.server-on {
+    width: 10px;
+    height: 10px;
+    background-color: #22c55e;
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+}
+
+.server-off {
+    width: 10px;
+    height: 10px;
+    /* background-color: #22c55e; */
+    border-radius: 50%;
+    animation: pulse-green 1.5s infinite;
+}
+
+@keyframes pulse-green {
+    0% {
+        background-color: #22c55e;
+    }
+
+    70% {
+        background-color: #147738;
+    }
+
+    100% {
+        background-color: #320808;
+    }
 }

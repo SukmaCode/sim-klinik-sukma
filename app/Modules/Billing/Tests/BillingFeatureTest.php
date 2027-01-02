@@ -111,6 +111,19 @@ class BillingFeatureTest extends TestCase
             ])
             ->assertSessionHasErrors('amount');
 
+        // Mandatory open cashier shift gate: payment without open shift must fail
+        $this->actingAs($this->cashier)
+            ->post("/billing/invoices/{$invoice->id}/payments", [
+                'payment_method_id' => $this->cash->id,
+                'amount' => 20000,
+            ])
+            ->assertSessionHasErrors('shift');
+
+        // Open cashier shift before accepting payments
+        $this->actingAs($this->cashier)
+            ->post('/billing/shifts/open', ['opening_cash' => 100000])
+            ->assertRedirect('/billing/shifts');
+
         // Split payment #1: Cash 20.000 -> partially_paid
         $this->actingAs($this->cashier)
             ->post("/billing/invoices/{$invoice->id}/payments", [
@@ -175,6 +188,9 @@ class BillingFeatureTest extends TestCase
         $this->actingAs($this->cashier)
             ->post("/billing/invoices/{$invoice->id}/void", ['reason' => 'Salah buat'])
             ->assertStatus(403);
+
+        // Open cashier shift before accepting payment
+        $this->actingAs($this->cashier)->post('/billing/shifts/open', ['opening_cash' => 100000])->assertRedirect('/billing/shifts');
 
         // Pay partial 20.000
         $this->actingAs($this->cashier)->post("/billing/invoices/{$invoice->id}/payments", [

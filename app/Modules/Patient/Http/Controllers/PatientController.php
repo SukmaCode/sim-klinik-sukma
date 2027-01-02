@@ -10,6 +10,7 @@ use App\Modules\Patient\Http\Requests\StorePatientRequest;
 use App\Modules\Patient\Models\Patient;
 use App\Modules\Patient\Models\PatientAllergy;
 use App\Modules\Patient\Models\PatientContact;
+use App\Modules\Patient\Models\PatientDocument;
 use App\Modules\Patient\Services\PatientService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -140,6 +141,24 @@ class PatientController extends Controller
                 ->get(['id', 'patient_number', 'full_name', 'date_of_birth'])
             : collect();
 
+        $documents = PatientDocument::query()
+            ->where('clinic_id', $patient->clinic_id)
+            ->where('patient_id', $patient->id)
+            ->whereNull('deleted_at')
+            ->with('uploader:id,name')
+            ->orderByDesc('uploaded_at')
+            ->get()
+            ->map(fn (PatientDocument $doc): array => [
+                'id' => $doc->id,
+                'document_type' => $doc->document_type,
+                'original_filename' => $doc->original_filename,
+                'file_size_bytes' => $doc->file_size_bytes,
+                'notes' => $doc->notes,
+                'uploader_name' => $doc->uploader?->name ?? '-',
+                'uploaded_at' => $doc->uploaded_at?->toIso8601String(),
+            ])
+            ->values();
+
         return Inertia::render('Patient::PatientDetail', [
             'patient' => [
                 'id' => $patient->id,
@@ -180,6 +199,7 @@ class PatientController extends Controller
                 'recorded_at' => $allergy->recorded_at?->toIso8601String(),
             ])->values(),
             'visits' => $visits,
+            'documents' => $documents,
             'mergeCandidates' => $mergeCandidates,
             'canUpdate' => $request->user()->hasPermission('patients.update'),
             'canMerge' => $request->user()->hasPermission('patients.merge'),

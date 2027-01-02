@@ -4,6 +4,7 @@ namespace App\Modules\MedicalRecord\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Clinic\Contracts\ClinicCatalogQuery;
+use App\Modules\Laboratory\Contracts\LaboratoryOrderContract;
 use App\Modules\MedicalRecord\Http\Requests\AmendMedicalRecordRequest;
 use App\Modules\MedicalRecord\Http\Requests\SaveMedicalRecordRequest;
 use App\Modules\MedicalRecord\Http\Requests\StoreVitalSignRequest;
@@ -26,6 +27,7 @@ class MedicalRecordController extends Controller
         private readonly PatientSummaryQuery $patientQuery,
         private readonly ClinicCatalogQuery $catalogQuery,
         private readonly PharmacyPrescriptionContract $pharmacyContract,
+        private readonly LaboratoryOrderContract $laboratoryContract,
     ) {}
 
     public function index(Request $request): Response
@@ -242,11 +244,15 @@ class MedicalRecordController extends Controller
             'practitioners' => $this->catalogQuery->activePractitioners($visit->clinic_id),
             'prescriptions' => $this->pharmacyContract->prescriptionsForVisit($visit->clinic_id, $visit->id),
             'medicines' => $this->pharmacyContract->catalogWithStock($visit->clinic_id),
+            'labOrders' => $this->laboratoryContract->ordersForVisit($visit->clinic_id, $visit->id),
+            'labTests' => $this->laboratoryContract->activeTests($visit->clinic_id),
             'permissions' => [
                 'canCreate' => $user->hasPermission('medical_records.create'),
                 'canSign' => $user->hasPermission('medical_records.sign'),
                 'canAmend' => $user->hasPermission('medical_records.amend'),
                 'canPrescribe' => $user->hasPermission('prescriptions.create'),
+                'canOrderLab' => $user->hasPermission('lab_orders.create'),
+                'canViewLab' => $user->hasPermission('lab_orders.view'),
             ],
         ]);
     }

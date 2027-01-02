@@ -57,11 +57,21 @@ interface HealthLogItem {
     checked_at: string;
 }
 
+interface PaymentMethodItem {
+    id: string;
+    code: string;
+    name: string;
+    method_type: string;
+    requires_gateway: boolean;
+    is_active: boolean;
+}
+
 interface SettingsIndexProps {
     clinicProfile: ClinicProfile;
     services: ServiceItem[];
     practitioners: PractitionerItem[];
     availableUsers: AvailableUser[];
+    paymentMethods?: PaymentMethodItem[];
     healthLogs: HealthLogItem[];
 }
 
@@ -79,6 +89,8 @@ const COMPONENT_LABELS: Record<string, string> = {
     database: 'Database MySQL Lokal',
     storage: 'Penyimpanan Privat',
     queue: 'Antrean Pekerjaan',
+    cloud_payment: 'Sinkronisasi Pembayaran Cloud',
+    backup: 'Backup Terenkripsi',
 };
 
 function formatRupiah(value: number): string {
@@ -101,7 +113,14 @@ function healthTone(status: string): { label: string; tone: StatusTone } {
     }
 }
 
-export default function SettingsIndex({ clinicProfile, services, practitioners, availableUsers, healthLogs }: SettingsIndexProps) {
+export default function SettingsIndex({
+    clinicProfile,
+    services,
+    practitioners,
+    availableUsers,
+    paymentMethods = [],
+    healthLogs,
+}: SettingsIndexProps) {
     const initialTab = (() => {
         if (typeof window === 'undefined') return 'profile';
         const param = new URLSearchParams(window.location.search).get('tab');
@@ -113,6 +132,19 @@ export default function SettingsIndex({ clinicProfile, services, practitioners, 
     const [editingService, setEditingService] = useState<ServiceItem | null>(null);
     const [editingPractitioner, setEditingPractitioner] = useState<PractitionerItem | null>(null);
     const [runningHealth, setRunningHealth] = useState(false);
+    const [togglingMethodId, setTogglingMethodId] = useState<string | null>(null);
+
+    const togglePaymentMethod = (methodId: string) => {
+        setTogglingMethodId(methodId);
+        router.patch(
+            route('clinic.payment-methods.toggle', methodId),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setTogglingMethodId(null),
+            },
+        );
+    };
 
     const profileForm = useForm({
         name: clinicProfile.name,
@@ -351,6 +383,51 @@ export default function SettingsIndex({ clinicProfile, services, practitioners, 
                             <span>Simpan Profil Klinik</span>
                         </Button>
                     </form>
+
+                    {paymentMethods.length > 0 && (
+                        <div className="mt-6 space-y-3 border-t border-[#D5DFDC] pt-6">
+                            <div>
+                                <h3 className="text-base font-bold text-[#162220]">Metode Pembayaran Klinik</h3>
+                                <p className="text-[14px] text-[#465753]">
+                                    Tunai wajib selalu aktif sebagai cadangan mode offline. Nonaktifkan QRIS bila klinik sedang beroperasi tanpa
+                                    gateway cloud.
+                                </p>
+                            </div>
+                            <div className="space-y-2.5">
+                                {paymentMethods.map((method) => (
+                                    <div
+                                        key={method.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] px-4 py-3"
+                                    >
+                                        <div>
+                                            <p className="font-semibold text-[#162220]">
+                                                {method.name} <span className="text-[13px] font-normal text-[#465753]">({method.code})</span>
+                                            </p>
+                                            <p className="text-[13px] text-[#465753]">
+                                                {method.requires_gateway ? 'Terhubung ke Cloud Payment' : 'Metode lokal langsung'}
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <StatusTag tone={method.is_active ? 'success' : 'neutral'}>
+                                                {method.is_active ? 'Aktif' : 'Nonaktif'}
+                                            </StatusTag>
+                                            {method.code !== 'CASH' && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={togglingMethodId === method.id}
+                                                    onClick={() => togglePaymentMethod(method.id)}
+                                                >
+                                                    {method.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 

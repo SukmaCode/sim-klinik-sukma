@@ -139,9 +139,17 @@ export default function InventoryIndex({ units, medicines, batches, movements, p
             title="Stok & Obat"
             subtitle="Master obat, harga jual dasar, saldo batch berbasis FEFO, dan ledger mutasi stok."
             actions={
-                <Button asChild variant="outline">
-                    <Link href={route('pharmacy.index')}>Antrean Resep</Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline">
+                        <Link href={route('pharmacy.procurement.index')}>Pengadaan &amp; Supplier</Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link href={route('pharmacy.opnames.index')}>Stok Opname</Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link href={route('pharmacy.index')}>Antrean Resep</Link>
+                    </Button>
+                </div>
             }
         >
             <Head title="Stok & Obat" />

@@ -6,6 +6,8 @@ use App\Modules\Pharmacy\Contracts\PharmacyBillingQuery;
 use App\Modules\Pharmacy\Contracts\PharmacyPrescriptionContract;
 use App\Modules\Pharmacy\Services\DispensingService;
 use App\Modules\Pharmacy\Services\InventoryService;
+use App\Modules\Pharmacy\Services\ProcurementService;
+use App\Modules\Pharmacy\Services\StockOpnameService;
 use App\Support\MenuRegistry;
 use App\Support\ModuleServiceProvider;
 
@@ -17,6 +19,8 @@ class PharmacyServiceProvider extends ModuleServiceProvider
         $this->app->singleton(PharmacyBillingQuery::class);
         $this->app->singleton(InventoryService::class);
         $this->app->singleton(DispensingService::class);
+        $this->app->singleton(ProcurementService::class);
+        $this->app->singleton(StockOpnameService::class);
     }
 
     protected function moduleName(): string

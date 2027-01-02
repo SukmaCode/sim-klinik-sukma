@@ -9,6 +9,10 @@ use App\Modules\Billing\Models\Invoice;
 use App\Modules\Billing\Models\PaymentMethod;
 use App\Modules\Clinic\Models\Practitioner;
 use App\Modules\Clinic\Models\ServiceCatalog;
+use App\Modules\Laboratory\Models\LabOrder;
+use App\Modules\Laboratory\Models\LabOrderItem;
+use App\Modules\Laboratory\Models\LabResult;
+use App\Modules\Laboratory\Models\LabTest;
 use App\Modules\MedicalRecord\Models\MedicalRecord;
 use App\Modules\Patient\Models\Patient;
 use App\Modules\Pharmacy\Models\Medicine;
@@ -19,6 +23,7 @@ use App\Modules\Visit\Models\QueueType;
 use App\Modules\Visit\Models\Visit;
 use Database\Seeders\ClinicMasterSeeder;
 use Database\Seeders\InitialClinicSeeder;
+use Database\Seeders\LabMasterSeeder;
 use Database\Seeders\PharmacyMasterSeeder;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,12 +37,13 @@ class OutpatientEndToEndTest extends TestCase
 
     public function test_full_outpatient_journey_across_all_six_modules(): void
     {
-        $this->seed([InitialClinicSeeder::class, RbacSeeder::class, ClinicMasterSeeder::class]);
+        $this->seed([InitialClinicSeeder::class, RbacSeeder::class, ClinicMasterSeeder::class, LabMasterSeeder::class]);
         $clinic = Clinic::query()->where('clinic_code', 'KLINIK-UTAMA')->firstOrFail();
 
         $admin = $this->createUser($clinic->id, 'administrasi', 'Admin E2E');
         $nurse = $this->createUser($clinic->id, 'perawat', 'Perawat E2E');
         $doctor = $this->createUser($clinic->id, 'dokter', 'Dokter E2E');
+        $labStaff = $this->createUser($clinic->id, 'laboratorium', 'Analis E2E');
         $pharmacist = $this->createUser($clinic->id, 'farmasi', 'Farmasi E2E');
         $cashier = $this->createUser($clinic->id, 'kasir', 'Kasir E2E');
 
@@ -54,6 +60,7 @@ class OutpatientEndToEndTest extends TestCase
         $poliUmum = QueueType::query()->where('clinic_id', $clinic->id)->where('code', 'A')->firstOrFail();
         $srvUmum = ServiceCatalog::query()->where('clinic_id', $clinic->id)->where('service_code', 'SRV-UMUM')->firstOrFail();
         $srvTind = ServiceCatalog::query()->where('clinic_id', $clinic->id)->where('service_code', 'SRV-TIND-01')->firstOrFail();
+        $gds = LabTest::query()->where('clinic_id', $clinic->id)->where('test_code', 'LAB-GDS')->firstOrFail();
         $pcm = Medicine::query()->where('clinic_id', $clinic->id)->where('medicine_code', 'OBT-PCM-500')->firstOrFail();
         $pcmBatch = MedicineBatch::query()->where('clinic_id', $clinic->id)->where('medicine_id', $pcm->id)->firstOrFail();
         $cash = PaymentMethod::query()->where('clinic_id', $clinic->id)->where('code', 'CASH')->firstOrFail();
@@ -111,19 +118,26 @@ class OutpatientEndToEndTest extends TestCase
             ],
         ])->assertRedirect();
 
+        // Doctor also orders lab test LAB-GDS (25.000)
+        $this->actingAs($doctor)->post('/lab/orders', [
+            'visit_id' => $visit->id,
+            'priority' => 'routine',
+            'test_ids' => [$gds->id],
+        ])->assertRedirect();
+
         // Stock must NOT decrease on prescription
         $this->assertDatabaseHas('medicine_batches', ['id' => $pcmBatch->id, 'on_hand_quantity' => '200.000']);
 
         $record = MedicalRecord::query()->where('visit_id', $visit->id)->firstOrFail();
         $this->actingAs($doctor)->post("/rme/records/{$record->id}/sign")->assertRedirect();
 
-        // Visit should move to follow_up_required because prescription is queued
+        // Visit should move to follow_up_required because prescription & lab are queued
         $this->assertDatabaseHas('visits', ['id' => $visit->id, 'status' => 'follow_up_required']);
 
-        // Cannot complete visit while prescription pending
+        // Cannot complete visit while prescription & lab pending
         $this->actingAs($cashier)->post("/billing/visits/{$visit->id}/complete")->assertSessionHasErrors('status');
 
-        // 5. Pharmacist dispenses 10 tablets via FEFO
+        // 5. Pharmacist dispenses 10 tablets via FEFO (lab is still pending -> visit stays follow_up_required)
         $rx = Prescription::query()->where('visit_id', $visit->id)->firstOrFail();
         $rxItem = PrescriptionItem::query()->where('prescription_id', $rx->id)->firstOrFail();
 
@@ -138,25 +152,50 @@ class OutpatientEndToEndTest extends TestCase
         ])->assertRedirect();
 
         $this->assertDatabaseHas('medicine_batches', ['id' => $pcmBatch->id, 'on_hand_quantity' => '190.000']);
+        $this->assertDatabaseHas('visits', ['id' => $visit->id, 'status' => 'follow_up_required']);
+
+        // 5b. Lab staff receives sample, enters & validates result -> visit moves to ready_to_close
+        $labOrder = LabOrder::query()->where('visit_id', $visit->id)->firstOrFail();
+        $labItem = LabOrderItem::query()->where('lab_order_id', $labOrder->id)->firstOrFail();
+
+        $this->actingAs($labStaff)->post("/lab/orders/{$labOrder->id}/samples", [
+            'specimen_type' => 'Darah Kapiler',
+            'status' => 'received',
+        ])->assertRedirect();
+
+        $this->actingAs($labStaff)->post("/lab/items/{$labItem->id}/result", [
+            'result_numeric' => 110,
+            'result_unit' => 'mg/dL',
+            'reference_min' => 70,
+            'reference_max' => 140,
+            'qualitative_flag' => 'normal',
+        ])->assertRedirect();
+
+        $labResult = LabResult::query()->where('lab_order_item_id', $labItem->id)->firstOrFail();
+        $this->actingAs($labStaff)->post("/lab/results/{$labResult->id}/validate")->assertRedirect();
+
         $this->assertDatabaseHas('visits', ['id' => $visit->id, 'status' => 'ready_to_close']);
 
-        // 6. Cashier generates invoice (50.000 + 40.000 + 10.000 = 100.000)
+        // 6. Cashier generates invoice (50.000 + 40.000 + 10.000 + 25.000 = 125.000)
         $this->actingAs($cashier)->post("/billing/visits/{$visit->id}/invoice")->assertRedirect();
         $invoice = Invoice::query()->where('visit_id', $visit->id)->firstOrFail();
-        $this->assertSame(100000.0, $invoice->total_amount);
+        $this->assertSame(125000.0, $invoice->total_amount);
 
         // Cannot complete visit while invoice unpaid
         $this->actingAs($cashier)->post("/billing/visits/{$visit->id}/complete")->assertSessionHasErrors('status');
 
-        // Split payment: Cash 60.000 + Transfer 40.000
+        // Cashier must open shift before accepting payments
+        $this->actingAs($cashier)->post('/billing/shifts/open', ['opening_cash' => 200000])->assertRedirect('/billing/shifts');
+
+        // Split payment: Cash 75.000 + Transfer 50.000
         $this->actingAs($cashier)->post("/billing/invoices/{$invoice->id}/payments", [
             'payment_method_id' => $cash->id,
-            'amount' => 60000,
+            'amount' => 75000,
         ])->assertRedirect();
 
         $this->actingAs($cashier)->post("/billing/invoices/{$invoice->id}/payments", [
             'payment_method_id' => $transfer->id,
-            'amount' => 40000,
+            'amount' => 50000,
         ])->assertRedirect();
 
         $this->assertDatabaseHas('invoices', ['id' => $invoice->id, 'status' => 'paid', 'balance_due' => '0.00']);

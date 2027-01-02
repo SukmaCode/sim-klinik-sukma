@@ -5,6 +5,7 @@ namespace App\Modules\Visit\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Clinic\Contracts\ClinicCatalogQuery;
 use App\Modules\Patient\Contracts\PatientSummaryQuery;
+use App\Modules\Visit\Events\QueueUpdated;
 use App\Modules\Visit\Http\Requests\CancelVisitRequest;
 use App\Modules\Visit\Http\Requests\StoreVisitRequest;
 use App\Modules\Visit\Models\QueueCall;
@@ -214,5 +215,62 @@ class VisitQueueController extends Controller
 
         return redirect()->route('visits.show', $visit->id)
             ->with('success', 'Kunjungan dan antrean terkait berhasil dibatalkan.');
+    }
+
+    public function display(Request $request): Response
+    {
+        $clinicId = $request->user()->clinic_id;
+        $today = now()->toDateString();
+
+        $rows = DB::table('queue_entries')
+            ->join('queue_types', 'queue_types.id', '=', 'queue_entries.queue_type_id')
+            ->join('visits', 'visits.id', '=', 'queue_entries.visit_id')
+            ->join('patients', 'patients.id', '=', 'visits.patient_id')
+            ->where('queue_entries.clinic_id', $clinicId)
+            ->whereDate('queue_entries.queue_date', $today)
+            ->whereIn('queue_entries.status', ['waiting', 'called', 'serving'])
+            ->orderByDesc('queue_entries.priority_level')
+            ->orderBy('queue_entries.queue_number')
+            ->get([
+                'queue_entries.id',
+                'queue_entries.display_number',
+                'queue_entries.status',
+                'queue_entries.called_at',
+                'queue_types.id as queue_type_id',
+                'queue_types.code as queue_type_code',
+                'queue_types.name as queue_type_name',
+                'patients.full_name',
+            ]);
+
+        // Privacy rule QUE-04: ONLY initials, never full_name, NIK, RM, or diagnosis.
+        $safeRows = $rows->map(fn ($row): array => [
+            'id' => $row->id,
+            'display_number' => $row->display_number,
+            'status' => $row->status,
+            'called_at' => $row->called_at,
+            'queue_type_id' => $row->queue_type_id,
+            'queue_type_code' => $row->queue_type_code,
+            'queue_type_name' => $row->queue_type_name,
+            'patient_initials' => QueueUpdated::initialsFromName($row->full_name),
+        ]);
+
+        $activeCalls = $safeRows->whereIn('status', ['called', 'serving'])->values()->all();
+
+        $waitingByPoli = $safeRows->where('status', 'waiting')
+            ->groupBy('queue_type_id')
+            ->map(fn ($group): array => [
+                'queue_type_name' => $group->first()['queue_type_name'],
+                'queue_type_code' => $group->first()['queue_type_code'],
+                'entries' => $group->values()->all(),
+            ])
+            ->values()
+            ->all();
+
+        return Inertia::render('Visit::QueueDisplay', [
+            'clinicId' => $clinicId,
+            'activeCalls' => $activeCalls,
+            'waitingByPoli' => $waitingByPoli,
+            'updatedAt' => now()->toIso8601String(),
+        ]);
     }
 }

@@ -6,8 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import ClinicShell from '@/layouts/clinic-shell';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Loader2 } from 'lucide-react';
-import { FormEventHandler, useEffect } from 'react';
+import { Loader2, X } from 'lucide-react';
+import { FormEventHandler, useEffect, useState } from 'react';
 
 interface QueueRow {
     id: string;
@@ -54,6 +54,16 @@ interface SelectedItem {
     batches: BatchOption[];
 }
 
+interface DispensingHistoryRow {
+    id: string;
+    dispensing_number: string;
+    status: string;
+    dispenser_name: string;
+    dispensed_at: string | null;
+    cancellation_reason: string | null;
+    items: Array<{ medicine_name: string; quantity_dispensed: number }>;
+}
+
 interface PharmacyQueueProps {
     statusFilter: string;
     queue: QueueRow[];
@@ -70,6 +80,7 @@ interface PharmacyQueueProps {
         prescribed_at: string | null;
         notes: string | null;
         items: SelectedItem[];
+        dispensings?: DispensingHistoryRow[];
     } | null;
     canDispense: boolean;
 }
@@ -91,6 +102,9 @@ function rxTone(status: string): StatusTone {
 }
 
 export default function PharmacyQueue({ statusFilter, queue, selected, canDispense }: PharmacyQueueProps) {
+    const [cancelTarget, setCancelTarget] = useState<DispensingHistoryRow | null>(null);
+    const cancelForm = useForm<{ reason: string; dispensing?: string }>({ reason: '' });
+
     const form = useForm<{
         notes: string;
         items: Array<{
@@ -138,6 +152,28 @@ export default function PharmacyQueue({ statusFilter, queue, selected, canDispen
             preserveScroll: true,
         });
     };
+
+    const submitCancelDispensing: FormEventHandler = (event) => {
+        event.preventDefault();
+        if (!cancelTarget) return;
+
+        cancelForm.post(route('pharmacy.dispensings.cancel', cancelTarget.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setCancelTarget(null);
+                cancelForm.reset('reason');
+            },
+        });
+    };
+
+    useEffect(() => {
+        if (!cancelTarget) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setCancelTarget(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [cancelTarget]);
 
     return (
         <ClinicShell
@@ -368,9 +404,82 @@ export default function PharmacyQueue({ statusFilter, queue, selected, canDispen
                                         </Button>
                                     </div>
                                 )}
+
+                                {selected.dispensings && selected.dispensings.length > 0 && (
+                                    <div className="space-y-2 border-t border-[#D5DFDC] pt-4">
+                                        <h3 className="text-[15px] font-bold text-[#162220]">Riwayat Penyerahan ({selected.dispensings.length})</h3>
+                                        {selected.dispensings.map((dsp) => (
+                                            <div key={dsp.id} className="flex flex-wrap items-start justify-between gap-2 rounded-[8px] border border-[#D5DFDC] bg-[#F8F9F7] p-3 text-[13px]">
+                                                <div>
+                                                    <p className="tabular-nums font-bold text-[#162220]">{dsp.dispensing_number}</p>
+                                                    <p className="text-[#465753]">
+                                                        {dsp.items.map((i) => `${i.medicine_name} (${i.quantity_dispensed})`).join(', ')}
+                                                    </p>
+                                                    {dsp.cancellation_reason && (
+                                                        <p className="text-[#912018]">Alasan batal: {dsp.cancellation_reason}</p>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <StatusTag tone={dsp.status === 'cancelled' ? 'danger' : 'success'}>{dsp.status}</StatusTag>
+                                                    {canDispense && dsp.status !== 'cancelled' && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="destructive"
+                                                            onClick={() => setCancelTarget(dsp)}
+                                                        >
+                                                            Batalkan Penyerahan
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </form>
                         )}
                     </section>
+                </div>
+            )}
+
+            {cancelTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="cancel-dsp-title">
+                    <div className="fixed inset-0 bg-[#162220]/45" onClick={() => setCancelTarget(null)} />
+                    <form
+                        onSubmit={submitCancelDispensing}
+                        className="relative z-10 w-full max-w-[460px] space-y-4 rounded-[12px] border border-[#D5DFDC] bg-white p-6 shadow-lg"
+                    >
+                        <div className="flex items-start justify-between gap-2">
+                            <h2 id="cancel-dsp-title" className="text-lg font-bold text-[#162220]">
+                                Batalkan {cancelTarget.dispensing_number}
+                            </h2>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setCancelTarget(null)}>
+                                <X className="size-4 stroke-[2]" aria-hidden="true" />
+                                <span>Tutup</span>
+                            </Button>
+                        </div>
+                        <AlertBanner tone="warning">
+                            Stok akan dikembalikan ke batch asal melalui mutasi return_in. Pembatalan ditolak bila obat sudah masuk tagihan lunas.
+                        </AlertBanner>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="dsp-cancel-reason">Alasan Pembatalan (Wajib)</Label>
+                            <Input
+                                id="dsp-cancel-reason"
+                                value={cancelForm.data.reason}
+                                onChange={(e) => cancelForm.setData('reason', e.target.value)}
+                                required
+                            />
+                            {cancelForm.errors.dispensing && <p className="text-[13px] text-[#912018]">{cancelForm.errors.dispensing}</p>}
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setCancelTarget(null)}>
+                                Batal
+                            </Button>
+                            <Button type="submit" variant="destructive" disabled={cancelForm.processing}>
+                                Konfirmasi Batalkan
+                            </Button>
+                        </div>
+                    </form>
                 </div>
             )}
         </ClinicShell>

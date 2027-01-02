@@ -42,10 +42,10 @@ class InitialClinicSeeder extends Seeder
             ],
             [
                 'code' => 'QRIS',
-                'name' => 'QRIS Dinamis (Fase 3)',
+                'name' => 'QRIS Dinamis',
                 'method_type' => 'qris',
                 'requires_gateway' => true,
-                'is_active' => false,
+                'is_active' => true,
             ],
         ];
 

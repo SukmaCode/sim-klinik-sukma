@@ -4,6 +4,7 @@ namespace App\Modules\MedicalRecord\Services;
 
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
+use App\Modules\Integration\Contracts\IntegrationOutbox;
 use App\Modules\MedicalRecord\Models\ClinicalAction;
 use App\Modules\MedicalRecord\Models\Diagnosis;
 use App\Modules\MedicalRecord\Models\MedicalRecord;
@@ -21,6 +22,7 @@ class MedicalRecordService
     public function __construct(
         private readonly VisitGateway $visitGateway,
         private readonly AuditLogger $auditLogger,
+        private readonly IntegrationOutbox $integrationOutbox,
     ) {}
 
     public function logRecordAccess(
@@ -203,13 +205,23 @@ class MedicalRecordService
 
             return $locked;
         });
+
+        if ($signed->record_type === 'doctor_note') {
+            try {
+                $this->integrationOutbox->enqueueDoctorNoteSigned($actor->clinic_id, $signed->visit_id, $signed->id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $signed;
     }
 
     public function signRecord(User $actor, MedicalRecord $record, ?Request $request = null): MedicalRecord
     {
         $this->assertTenant($actor, $record->clinic_id);
 
-        return DB::transaction(function () use ($actor, $record, $request): MedicalRecord {
+        $signed = DB::transaction(function () use ($actor, $record, $request): MedicalRecord {
             $locked = MedicalRecord::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'draft') {
@@ -232,7 +244,14 @@ class MedicalRecordService
                     ->whereIn('status', ['created', 'queued', 'processing', 'partially_dispensed'])
                     ->exists();
 
-                $targetStatus = $hasActivePrescription ? 'follow_up_required' : 'ready_to_close';
+                $hasActiveLabOrder = DB::table('lab_orders')
+                    ->where('clinic_id', $actor->clinic_id)
+                    ->where('visit_id', $visit->id)
+                    ->whereIn('status', ['ordered', 'sample_collected', 'processing', 'needs_recollection'])
+                    ->exists();
+
+                $hasPendingFollowUp = $hasActivePrescription || $hasActiveLabOrder;
+                $targetStatus = $hasPendingFollowUp ? 'follow_up_required' : 'ready_to_close';
 
                 if (in_array($visit->status, ['registered', 'waiting'], true)) {
                     $visit = $this->visitGateway->transitionStatus($actor->clinic_id, $visit->id, 'in_service', $actor, 'Pemeriksaan dokter dimulai');
@@ -240,8 +259,8 @@ class MedicalRecordService
 
                 if ($visit->status === 'in_service') {
                     $this->visitGateway->transitionStatus($actor->clinic_id, $visit->id, $targetStatus, $actor, 'Catatan dokter (RME) telah disahkan');
-                } elseif ($visit->status === 'ready_to_close' && $hasActivePrescription) {
-                    $this->visitGateway->transitionStatus($actor->clinic_id, $visit->id, 'follow_up_required', $actor, 'Menunggu penyerahan resep farmasi');
+                } elseif ($visit->status === 'ready_to_close' && $hasPendingFollowUp) {
+                    $this->visitGateway->transitionStatus($actor->clinic_id, $visit->id, 'follow_up_required', $actor, 'Menunggu penyelesaian resep farmasi atau laboratorium');
                 }
             }
 
@@ -269,6 +288,16 @@ class MedicalRecordService
 
             return $locked;
         });
+
+        if ($signed->record_type === 'doctor_note') {
+            try {
+                $this->integrationOutbox->enqueueDoctorNoteSigned($actor->clinic_id, $signed->visit_id, $signed->id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $signed;
     }
 
     /** @param array<string, mixed> $data */

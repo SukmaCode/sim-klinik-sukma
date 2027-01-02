@@ -39,8 +39,19 @@ class MenuRegistry
                     return false;
                 }
 
-                if ($item['permission'] !== null && ! $user->hasPermission($item['permission'])) {
-                    return false;
+                if ($item['permission'] !== null) {
+                    $allowed = array_values(array_filter(array_map('trim', explode('|', $item['permission']))));
+                    $hasAny = false;
+                    foreach ($allowed as $perm) {
+                        if ($user->hasPermission($perm)) {
+                            $hasAny = true;
+                            break;
+                        }
+                    }
+
+                    if (! $hasAny) {
+                        return false;
+                    }
                 }
 
                 return true;

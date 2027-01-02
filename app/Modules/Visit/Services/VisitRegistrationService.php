@@ -5,7 +5,9 @@ namespace App\Modules\Visit\Services;
 use App\Models\User;
 use App\Modules\Audit\Services\AuditLogger;
 use App\Modules\Clinic\Contracts\ClinicCatalogQuery;
+use App\Modules\Integration\Contracts\IntegrationOutbox;
 use App\Modules\Patient\Contracts\PatientSummaryQuery;
+use App\Modules\Visit\Events\QueueUpdated;
 use App\Modules\Visit\Models\QueueCall;
 use App\Modules\Visit\Models\QueueEntry;
 use App\Modules\Visit\Models\QueueType;
@@ -23,6 +25,7 @@ class VisitRegistrationService
         private readonly PatientSummaryQuery $patientQuery,
         private readonly ClinicCatalogQuery $catalogQuery,
         private readonly AuditLogger $auditLogger,
+        private readonly IntegrationOutbox $integrationOutbox,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -57,7 +60,7 @@ class VisitRegistrationService
             }
         }
 
-        return DB::transaction(function () use ($actor, $data, $patient, $queueType, $service, $request): Visit {
+        $visit = DB::transaction(function () use ($actor, $data, $patient, $queueType, $service, $request): Visit {
             $today = now()->toDateString();
             $visitPrefix = 'VIS-'.now()->format('Ymd').'-';
             $visitNumber = $this->numberGenerator->next('visits', 'visit_number', $actor->clinic_id, $visitPrefix, 4);
@@ -132,6 +135,30 @@ class VisitRegistrationService
 
             return $visit->load(['queueEntries.queueType', 'services']);
         });
+
+        $entry = $visit->queueEntries->first();
+        if ($entry) {
+            try {
+                event(new QueueUpdated(
+                    clinicId: $actor->clinic_id,
+                    displayNumber: $entry->display_number,
+                    queueTypeName: $queueType->name,
+                    status: $entry->status,
+                    patientInitials: QueueUpdated::initialsFromName($patient['full_name']),
+                    calledAt: null,
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        try {
+            $this->integrationOutbox->enqueueVisitRegistered($actor->clinic_id, $visit->id);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $visit;
     }
 
     public function cancelVisit(User $actor, Visit $visit, string $reason, Request $request): Visit
